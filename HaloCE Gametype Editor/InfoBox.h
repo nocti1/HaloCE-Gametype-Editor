@@ -11,6 +11,8 @@ namespace InfoBox {
 
     private: System::Windows::Forms::Label^ infobox_label;
 
+    private: System::Windows::Forms::CheckBox^ infobox_check_dontshow;
+
     public:
         CustomInfoBox() {
             InitializeComponent();
@@ -22,6 +24,18 @@ namespace InfoBox {
 
         void SetMessage(String^ value) {
             infobox_label->Text = value;
+        }
+
+        void SetDontShowAgainVisible(bool value) {
+            infobox_check_dontshow->Visible = value;
+            if (value) {
+                this->ClientSize = System::Drawing::Size(this->ClientSize.Width, 123);
+                this->infobox_button_ok->Location = System::Drawing::Point(this->infobox_button_ok->Location.X, 86);
+            }
+        }
+
+        bool GetDontShowAgainChecked() {
+            return infobox_check_dontshow->Checked;
         }
 
         void SetWidth(int value) {
@@ -71,6 +85,7 @@ namespace InfoBox {
                this->infobox_button_ok = (gcnew System::Windows::Forms::Button());
                this->infobox_label = (gcnew System::Windows::Forms::Label());
                this->infobox_picbox = (gcnew System::Windows::Forms::PictureBox());
+               this->infobox_check_dontshow = (gcnew System::Windows::Forms::CheckBox());
                (cli::safe_cast<System::ComponentModel::ISupportInitialize^>(this->infobox_picbox))->BeginInit();
                this->SuspendLayout();
                // 
@@ -91,7 +106,7 @@ namespace InfoBox {
                this->infobox_label->Name = L"infobox_label";
                this->infobox_label->Size = System::Drawing::Size(270, 30);
                this->infobox_label->TabIndex = 2;
-               this->infobox_label->Text = L"© noctilucent 2023";
+               this->infobox_label->Text = L"ï¿½ noctilucent 2023";
                // 
                // infobox_picbox
                // 
@@ -101,10 +116,22 @@ namespace InfoBox {
                this->infobox_picbox->TabIndex = 25;
                this->infobox_picbox->TabStop = false;
                // 
+               // infobox_check_dontshow
+               // 
+               this->infobox_check_dontshow->AutoSize = true;
+               this->infobox_check_dontshow->Location = System::Drawing::Point(69, 57);
+               this->infobox_check_dontshow->Name = L"infobox_check_dontshow";
+               this->infobox_check_dontshow->Size = System::Drawing::Size(110, 17);
+               this->infobox_check_dontshow->TabIndex = 3;
+               this->infobox_check_dontshow->Text = L"Don't show again";
+               this->infobox_check_dontshow->UseVisualStyleBackColor = true;
+               this->infobox_check_dontshow->Visible = false;
+               // 
                // CustomInfoBox
                // 
                this->ClientSize = System::Drawing::Size(353, 101);
                this->Controls->Add(this->infobox_picbox);
+               this->Controls->Add(this->infobox_check_dontshow);
                this->Controls->Add(this->infobox_label);
                this->Controls->Add(this->infobox_button_ok);
                this->FormBorderStyle = System::Windows::Forms::FormBorderStyle::FixedDialog;

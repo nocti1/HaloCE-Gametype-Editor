@@ -1,12 +1,14 @@
 #pragma once
-std::string sStyleSheetCommit = "aa9d84601e7d65e09df526084ac7d8c71a4654d2";
+#include <string>
 
-std::string sBarLeft =
+inline std::string sStyleSheetCommit = "aa9d84601e7d65e09df526084ac7d8c71a4654d2";
+
+inline std::string sBarLeft =
 "R0lGODlhFAAaAKIAAAoPGQgNFwkOGAcNFgcMFj+i/wAAAP///yH5BAEAAAcALAAA"
 "AAAUABoAAANDeKrV/nAdZ6q9dlHMK2tdOIFht5UciaZrWLQmzMqXSp/yQxvQ3cMQ"
 "WykoNBFfqBExqQyWNEcRdMmRNH8X61WX1R4hCQA7";
 
-std::string sBarRight =
+inline std::string sBarRight =
 "R0lGODlhZQAbAOZ6ABcxVBImQBAjOyJGeCFFdhUuUiRGdQABAw0eMSJBah1Bcg4i"
 "OwoRGSA9ZSlGdSJBbSREcSpJeRkyVSBCcQ0YJR44XSRIfBUtThIoRitKfBY1Yh49"
 "aRUpRQEECQwWIStMfwkOFRg0WQUJDRo4YR86YhktTBIqShs9bQsTHBU0XQEGDR5C"
@@ -41,7 +43,7 @@ std::string sBarRight =
 "u8lL5KqnJctpb0vcc5D3zDWYMKEqfKQznfnQl771mUA77rMZQuSHOw3ojnd3u1/+"
 "/BY4L7gQaYIbXBWEJC1JZSEZyAgEADs=";
 
-std::string sFontInterstateBold =
+inline std::string sFontInterstateBold =
 "AAEAAAASAQAABAAgRkZUTW0/LTMAAKCEAAAAHEdERUYAJwEfAAB3UAAAACZHUE9T"
 "QBxS4wAAd7gAACjKR1NVQhabKJgAAHd4AAAAQE9TLzJZCu/iAAABqAAAAFZjbWFw"
 "Qz8kOQAABeQAAAM6Y3Z0IAFRCKUAAArIAAAAGmZwZ23JYLGbAAAJIAAAAVNnYXNw"

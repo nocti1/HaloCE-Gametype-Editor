@@ -1,4 +1,15 @@
-# 🎮 HaloCE Gametype Editor 🎮
+<style>
+img
+{
+    display:block;
+    float:none;
+    margin-left:auto;
+    margin-right:auto;
+}
+</style>
+
+!["HaloCE Gametype Editor"](assets/t.png)
+
 A fully-featured gametype editor for Halo Custom Edition.
 
 This tool was created to edit the native gametype format for Halo (blam.lst) with greater ease and flexibility.

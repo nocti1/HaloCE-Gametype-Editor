@@ -27,23 +27,24 @@ HaloCE Gametype Editor allows values to be set for all known properties, includi
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#0b1e3d", "primaryTextColor": "#ffffff", "primaryBorderColor": "#51a9ff", "lineColor": "#51a9ff", "secondaryColor": "#12305c", "tertiaryColor": "#081528", "clusterBkg": "#081528", "clusterBorder": "#51a9ff", "titleColor": "#51a9ff", "edgeLabelBackground": "#081528", "fontFamily": "Interstate, Segoe UI, Arial, sans-serif"}}}%%
-flowchart LR
+flowchart TB
     subgraph CE["Halo Custom Edition"]
-        direction TB
+        direction LR
         A1["0x00 – 0x7B<br>Shared settings"]
-        A2["0x7C – 0x9B<br>Unused (zero)"]
-        A3["0x9C – 0xB7<br>Game mode settings"]
+        A2["0x7C – 0x9B<br>Unused<br>(Combat Evolved's area)"]
+        A3["0x9C – 0xD7<br>Game mode settings<br>(unused from 0xB8)"]
         A4["0xD8<br>Checksum"]
         A1 --- A2 --- A3 --- A4
     end
     subgraph PC["Halo: Combat Evolved"]
-        direction TB
+        direction LR
         B1["0x00 – 0x7B<br>Shared settings"]
-        B2["0x7C – 0x97<br>Game mode settings"]
+        B2["0x7C – 0x97<br>Game mode settings<br>(same layout, 0x20 earlier)"]
         B3["0x98<br>Checksum"]
-        B1 --- B2 --- B3
+        B4["0x9C – 0xDB<br>Unused<br>(Custom Edition's area)"]
+        B1 --- B2 --- B3 --- B4
     end
-    A3 <-. "same layout, 0x20 apart" .-> B2
+    CE ~~~ PC
 ```
 
 ### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/BugFixes.svg" hspace="8px" alt="Bug Fixes">

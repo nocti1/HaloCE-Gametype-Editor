@@ -1,4 +1,3 @@
-<div style="background: #0d1117; max-width: 904px; padding: 32px; border: 1px solid #3d444d; border-radius: 6px;">
 <p align="center">
     <img src="Assets/Banner.png" alt="HaloCE Gametype Editor">
 </p>
@@ -25,6 +24,26 @@ HaloCE Gametype Editor allows values to be set for all known properties, includi
 - The editor detects which game a gametype is for when you open it, and is shown in the Game dropdown at the top of the Advanced tab
 - Change the Game dropdown to convert the gametype to the other game, or click Save As then choose the other game from the list in the file save dialog
 - Halo Custom Edition may have been intended to support more gametype customisation at some stage (e.g. Force Flag Reset for Single Flag CTF games, which has a `[TODO]` label in-game and functionality is left unfinished)
+
+```mermaid
+flowchart LR
+    subgraph CE["Halo Custom Edition"]
+        direction TB
+        A1["0x00 – 0x7B<br>Shared settings"]
+        A2["0x7C – 0x9B<br>Unused (zero)"]
+        A3["0x9C – 0xB7<br>Game mode settings"]
+        A4["0xD8<br>Checksum"]
+        A1 --- A2 --- A3 --- A4
+    end
+    subgraph PC["Halo: Combat Evolved"]
+        direction TB
+        B1["0x00 – 0x7B<br>Shared settings"]
+        B2["0x7C – 0x97<br>Game mode settings"]
+        B3["0x98<br>Checksum"]
+        B1 --- B2 --- B3
+    end
+    A3 <-. "same layout, 0x20 apart" .-> B2
+```
 
 ### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/BugFixes.svg" hspace="8px" alt="Bug Fixes">
 Bugs and quirks in Halo Custom Edition's own gametype menus that this editor works around:
@@ -64,12 +83,13 @@ Developed with Halo Custom Edition 1.00.10.0621, but generated gametypes work wi
 
 <img src="Assets/Settings.png" alt="Settings tab">
 
+
+
 ### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/Feedback.svg" hspace="10px" alt="Feedback">
 Feel free to get in touch if you have any feedback, issues, testing information, etc:
 - Message me on Invid.au: `noctilucent`
 - Message me on Discord: `nocti1`
 - Send me an Email: `noctilucent@invid.au`
 - [Raise an issue on GitHub](https://github.com/nocti1/HaloCE-Gametype-Editor/issues/new)
-</div>
 
-###### Thanks to Kybo_Ren, ZiON, Thomas K, and Chronocide for their work past work.
+###### <sub>Thanks to Kybo_Ren, ZiON, Thomas K, and Chronocide for their work past work.</sub>

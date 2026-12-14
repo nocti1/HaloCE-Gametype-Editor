@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SysIncludes.h"
+#include "DetailsPages.h"
 
 #include <string>
 

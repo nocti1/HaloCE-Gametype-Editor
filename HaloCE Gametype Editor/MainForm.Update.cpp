@@ -4,14 +4,16 @@
 namespace HaloCEGametypeEditor {
 
 System::Void MainForm::timer_updatecheck_tick(System::Object^ sender, System::EventArgs^ e) {
-        std::cout << "Checking for updates..." << std::endl;
         timer_updatecheck->Stop();
         CheckForUpdateResponse();
 
+        if (bUpdateAvailable && !bUpdateNotify) {
+            DebugLog::Info("Update") << "Not showing the update message: it has been turned off (UpdateNotify = 0).";
+        }
         if (bUpdateNotify && bUpdateAvailable) {
-            std::cout << "Notifying user a new update is available." << std::endl;
             const int storedNotifyCount = SettingsStore::IncrementInt("UpdateNotifyCount");
             iUpdateNotifyCount = (storedNotifyCount > 0) ? storedNotifyCount : iUpdateNotifyCount + 1;
+            DebugLog::Info("Update") << "Showing the update message (shown " << iUpdateNotifyCount << (iUpdateNotifyCount == 1 ? " time" : " times") << " so far).";
 
             tab_main->SelectedIndex = 2;
             using namespace InfoBox;
@@ -27,6 +29,7 @@ System::Void MainForm::timer_updatecheck_tick(System::Object^ sender, System::Ev
                 if (infoBox->GetDontShowAgainChecked()) {
                     bUpdateNotify = false;
                     SettingsStore::SetInt("UpdateNotify", 0);
+                    DebugLog::Info("Update") << "\"Don't show again\" was ticked: the update message will not be shown again.";
                 }
             }
         }
@@ -35,9 +38,12 @@ System::Void MainForm::timer_updatecheck_tick(System::Object^ sender, System::Ev
 System::Void MainForm::timer_browser_tick(System::Object^ sender, System::EventArgs^ e) {
         if (bBrowserReady) {
             std::string htmlCode = UpdateService::FetchDetailsPage(iDetailsPage);
+            if (htmlCode.empty()) {
+                DebugLog::Warning("Details") << "Nothing to show for \"" << DetailsPageName(iDetailsPage) << "\"!!!";
+            }
             size_t pos = 0;
-            const std::string oldString = "style.css";
-            const std::string newString = GetTempFilePath() + "\\style.css";
+            const std::string oldString = "Style.css";
+            const std::string newString = GetTempFilePath() + "\\Style.css";
             while ((pos = htmlCode.find(oldString, pos)) != std::string::npos) {
                 htmlCode.replace(pos, oldString.length(), newString);
                 pos += newString.length();
@@ -52,10 +58,13 @@ void MainForm::CheckForUpdateResponse() {
         return;
     }
 
+    DebugLog::Info("Update") << "Checking for updates...";
     UpdateService::CheckResult result = UpdateService::Check(ConvertSystemStringToStdString(SCurrentVersion), bDebug);
 
     if (!result.succeeded) {
         label_update->Image = LoadPngResource(IDB_IUF);
+        DebugLog::Warning("Update") << "Update check failed: " << result.error;
+        DebugLog::Warning("Update") << "We won't try again until the program is restarted.";
     }
     else {
         SLatestVersion = ConvertStdStringToSystemString(result.latestVersion);
@@ -63,9 +72,11 @@ void MainForm::CheckForUpdateResponse() {
         if (result.updateAvailable) {
             label_update->Image = LoadPngResource(IDB_IUA);
             bUpdateAvailable = true;
+            DebugLog::Info("Update") << "Update available: the latest release is " << result.latestVersion << " and this is v" << Utf8(SCurrentVersion) << ".";
         }
         else {
             label_update->Image = LoadPngResource(IDB_IUU);
+            DebugLog::Info("Update") << "Up to date: the latest release is " << result.latestVersion << " and this is v" << Utf8(SCurrentVersion) << ".";
         }
 
         bGitHubReachable = true;
@@ -74,20 +85,21 @@ void MainForm::CheckForUpdateResponse() {
         const std::string sCSS = UpdateService::FetchStyleSheet();
         const std::filesystem::path tempDirectory = GetTempDirectoryPath();
         if (sCSS.empty()) {
-            std::cerr << "Style sheet download returned nothing; keeping the existing one." << std::endl;
+            DebugLog::Warning("Details") << "Faling back to built-in style sheet.";
         }
         else if (tempDirectory.empty()) {
-            std::cerr << "Error saving updated style sheet: no temp directory." << std::endl;
+            DebugLog::Error("Details") << "Unable to save the downloaded style sheet beacause the data folder is missing.";
         }
         else {
-            std::ofstream outFile(tempDirectory / L"style.css", std::ios::binary | std::ios::trunc);
+            const std::filesystem::path styleSheetPath = tempDirectory / L"Style.css";
+            std::ofstream outFile(styleSheetPath, std::ios::binary | std::ios::trunc);
             if (outFile.is_open()) {
                 outFile << sCSS;
                 outFile.close();
-                std::cout << "Saved updated style sheet." << std::endl;
+                DebugLog::Info("Details") << "Saved the downloaded style sheet to " << styleSheetPath << " (" << sCSS.size() << " bytes).";
             }
             else {
-                std::cerr << "Error saving updated style sheet!" << std::endl;
+                DebugLog::Error("Details") << "Unable to open " << styleSheetPath << " to save the downloaded style sheet; keeping the copy built into the program.";
             }
         }
     }
@@ -97,6 +109,9 @@ void MainForm::CheckForUpdateResponse() {
 
 System::Void MainForm::tab_main_indexchanged(System::Object^ sender, System::EventArgs^ e) {
     UpdateBanner();
+    if (tab_main->SelectedTab != nullptr) {
+        DebugLog::Debug("App") << "Tab shown: " << Utf8(tab_main->SelectedTab->Text) << ".";
+    }
     switch (tab_main->SelectedIndex) {
     case 0:
         label_name->Visible = true;
@@ -107,12 +122,12 @@ System::Void MainForm::tab_main_indexchanged(System::Object^ sender, System::Eve
         timer_browser->Start();
         if (!bBrowserLoaded) {
             if (bGitHubReachable) {
-                iDetailsPage = 1337;
+                iDetailsPage = kDetailsIntroPage;
                 bBrowserReady = true;
             }
             else {
                 // Access the embedded resource
-                System::IO::Stream^ htmlStream = System::Reflection::Assembly::GetExecutingAssembly()->GetManifestResourceStream("details__.html");
+                System::IO::Stream^ htmlStream = System::Reflection::Assembly::GetExecutingAssembly()->GetManifestResourceStream(gcnew String(DetailsPageName(kDetailsIntroPage)) + ".html");
 
                 // Check if the stream is not null
                 if (htmlStream != nullptr) {
@@ -122,8 +137,8 @@ System::Void MainForm::tab_main_indexchanged(System::Object^ sender, System::Eve
 
                     std::string shtmlContent = ConvertSystemStringToStdString(ShtmlContent);
                     size_t pos = 0;
-                    const std::string oldString = "style.css";
-                    const std::string newString = GetTempFilePath() + "\\style.css";
+                    const std::string oldString = "Style.css";
+                    const std::string newString = GetTempFilePath() + "\\Style.css";
                     while ((pos = shtmlContent.find(oldString, pos)) != std::string::npos) {
                         shtmlContent.replace(pos, oldString.length(), newString);
                         pos += newString.length();
@@ -133,7 +148,7 @@ System::Void MainForm::tab_main_indexchanged(System::Object^ sender, System::Eve
                 }
                 else {
                     // Handle the case where the resource stream is null
-                    std::cout << "Failed to load embedded HTML resource." << std::endl;
+                    DebugLog::Error("Details") << "The built-in details page \"" << DetailsPageName(kDetailsIntroPage) << "\" is missing from the program.";
                 }
             }
             bBrowserLoaded = true;

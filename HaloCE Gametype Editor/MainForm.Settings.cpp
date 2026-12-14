@@ -48,7 +48,7 @@ System::Void MainForm::combo_theme_indexchanged(System::Object^ sender, System::
     iUserTheme = combo_theme->SelectedIndex;
     UpdateBanner();
     SettingsStore::SetInt("UserTheme", iUserTheme);
-    std::cout << "Succesfully updated iUserTheme in registry key: " << iUserTheme << std::endl;
+    DebugLog::Info("Settings") << "Theme set to " << iUserTheme << " (" << Utf8(combo_theme->Text) << ").";
 }
 
 System::Void MainForm::check_debug_changed(System::Object^ sender, System::EventArgs^ e) {
@@ -56,7 +56,7 @@ System::Void MainForm::check_debug_changed(System::Object^ sender, System::Event
 
     if (bDebug) {
         if (!bDebugPrompted) {
-            std::cout << "You must restart the application in order for the debug console to appear." << std::endl;
+            DebugLog::Info("Settings") << "Debug console turned on. It will open the next time the program starts.";
             using namespace InfoBox;
             CustomInfoBox^ infoBox = gcnew CustomInfoBox();
             infoBox->StartPosition = FormStartPosition::CenterParent; // Center the dialog
@@ -74,23 +74,23 @@ System::Void MainForm::check_debug_changed(System::Object^ sender, System::Event
         }
         else {
             ShowConsole();
+            DebugLog::Info("Settings") << "Debug console turned on.";
         }
     }
     else {
         if (bDebugPrompted) {
-            std::cout << "Debug console has been disabled, the console will not open next time the application starts. :)" << std::endl;
+            DebugLog::Info("Settings") << "Debug console turned off. This window stays open for now, and will not open the next time the program starts.";
             bDebugPrompted = false;
         }
     }
 
     SettingsStore::SetInt("ShowDebugConsole", bDebug ? 1 : 0);
-    std::cout << "Succesfully updated ShowDebugConsole in registry key: " << bDebug << std::endl;
 }
 
 System::Void MainForm::check_zeroextrabytes_changed(System::Object^ sender, System::EventArgs^ e) {
     bZeroExtraBytes = check_zeroextrabytes->Checked;
     SettingsStore::SetInt("ZeroExtraBytes", bZeroExtraBytes ? 1 : 0);
-    std::cout << "Succesfully updated ZeroExtraBytes in registry key: " << bZeroExtraBytes << std::endl;
+    DebugLog::Info("Settings") << "Zero extra bytes turned " << (bZeroExtraBytes ? "on: a saved file is the gametype followed by zeros." : "off: a saved file keeps the bytes it already had after the gametype.");
 }
 
 System::Void MainForm::combo_backup_SelectedIndexChanged(System::Object^ sender, System::EventArgs^ e) {
@@ -107,7 +107,64 @@ System::Void MainForm::combo_backup_SelectedIndexChanged(System::Object^ sender,
     }
 
     SettingsStore::SetInt("BackupSetting", iBackupIndex);
-    std::cout << "Succesfully updated BackupSetting in registry key: " << iBackupIndex << std::endl;
+    DebugLog::Info("Settings") << "Backup setting set to " << iBackupIndex << " (" << Utf8(combo_backup->Text) << ").";
+}
+
+namespace {
+    System::String^ GameName(int iGame) {
+        return (iGame == 1) ? "Halo Combat Evolved" : "Halo Custom Edition";
+    }
+}
+
+// Creates the "Game" dropdown above the Advanced list. A gametype is for Halo
+// Custom Edition until one is opened or the dropdown is changed.
+System::Void MainForm::CreateGameControls() {
+    if (combo_gametypegame != nullptr) {
+        return;
+    }
+    iGametypeGame = 0;
+    bUpdatingGame = true;
+
+    // Make room above the Advanced list for the gametype's own game.
+    const int iRowHeight = 27;
+    label_gametypegame = gcnew System::Windows::Forms::Label();
+    label_gametypegame->AutoSize = true;
+    label_gametypegame->Text = "Game:";
+    label_gametypegame->Location = System::Drawing::Point(list_properties->Left - 3, list_properties->Top + 4);
+    combo_gametypegame = gcnew System::Windows::Forms::ComboBox();
+    combo_gametypegame->Location = System::Drawing::Point(list_properties->Left + 40, list_properties->Top);
+    combo_gametypegame->Size = System::Drawing::Size(150, 21);
+    combo_gametypegame->Items->AddRange(gcnew cli::array<System::Object^>(2) { GameName(0), GameName(1) });
+    combo_gametypegame->SelectedIndex = iGametypeGame;
+    combo_gametypegame->SelectedIndexChanged += gcnew System::EventHandler(this, &MainForm::combo_gametypegame_changed);
+    list_properties->Top += iRowHeight;
+    list_properties->Height -= iRowHeight;
+    list_properties->Parent->Controls->Add(label_gametypegame);
+    list_properties->Parent->Controls->Add(combo_gametypegame);
+
+    bUpdatingGame = false;
+}
+
+// Sets which game the gametype being edited is saved for. The settings themselves
+// are the same for both games; what changes is where they are stored in the file,
+// so the Offset column is refreshed and the next save writes that game's layout.
+System::Void MainForm::SetGametypeGame(int iGame) {
+    iGametypeGame = (iGame == 1) ? 1 : 0;
+    if (combo_gametypegame != nullptr && combo_gametypegame->SelectedIndex != iGametypeGame) {
+        bUpdatingGame = true;
+        combo_gametypegame->SelectedIndex = iGametypeGame;
+        bUpdatingGame = false;
+    }
+    if (list_properties->Columns->Count > 4) {
+        UpdateOffsetColumn();
+    }
+    DebugLog::Info("File") << "Gametype is for " << Utf8(GameName(iGametypeGame)) << "; it will be saved in that game's layout.";
+}
+
+System::Void MainForm::combo_gametypegame_changed(System::Object^ sender, System::EventArgs^ e) {
+    if (!bUpdatingGame && combo_gametypegame->SelectedIndex >= 0) {
+        SetGametypeGame(combo_gametypegame->SelectedIndex);
+    }
 }
 
 System::Void MainForm::label_update_click(System::Object^ sender, System::EventArgs^ e) {

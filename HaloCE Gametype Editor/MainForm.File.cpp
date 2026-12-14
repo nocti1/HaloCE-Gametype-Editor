@@ -1,23 +1,26 @@
 // file open/save handlers.
 #include "MainForm.h"
 
+#include <cstring>
+
 namespace HaloCEGametypeEditor {
 
 System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^ e) {
         Gametype gametype = Gametype(); // Re-initialise to default values
         std::vector<Gametype> gametypes;
         if (tab_file->SelectedIndex == 0) {
-            std::cout << "[Open]" << std::endl;
+            DebugLog::Info("File") << "Open: choosing a gametype file.";
             OpenFileDialog^ openFileDialog1 = gcnew OpenFileDialog();
 
             //openFileDialog1->InitialDirectory = "C:\\"; // Set the initial directory if needed.
-            openFileDialog1->Filter = "HaloCE Gametype|blam.lst|All Files|*.*"; // Filter for gametypes, or other files (if you want it to fail later)
+            openFileDialog1->Filter = "Halo Gametypes|blam.lst|All Files|*.*"; // Filter for gametypes, or other files (if you want it to fail later)
             openFileDialog1->Title = "Select a gametype's blam.lst file";
 
             if (openFileDialog1->ShowDialog() == System::Windows::Forms::DialogResult::OK) {
                 // User selected a file.
                 String^ selectedFileName = openFileDialog1->FileName;
                 SFilePath = selectedFileName;
+                DebugLog::Info("File") << "Opening " << Utf8(selectedFileName);
 
                 // Check if the selected file name is "blam.lst".
                 if (Path::GetFileName(selectedFileName) == "blam.lst") {
@@ -33,6 +36,20 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                     if (!gametypes.empty()) {
                         for (Gametype& gametype : gametypes) {
                             SettingsStore::IncrementInt("LoadCount");
+
+                            // Which game the file is for. From here on the record is
+                            // in the Custom Edition layout whichever game it came from.
+                            bool bCrcValid = false;
+                            const GameVersion fileVersion = GametypeFile::DetectVersion(gametype, GameVersion::CustomEdition, &bCrcValid);
+                            // Custom Edition keeps its checksum at 0xD8 and Combat Evolved at 0x98.
+                            DebugLog::Info("File") << "The file is for " << (fileVersion == GameVersion::CombatEvolved ? "Halo Combat Evolved" : "Halo Custom Edition")
+                                                   << (bCrcValid ? " (its checksum is correct)." : " (a guess from where its settings are: neither game's checksum is correct).");
+                            DebugLog::Debug("File") << "Checksum stored at 0xD8: " << DebugLog::Hex(gametype.CRC) << ", calculated: " << DebugLog::Hex(GametypeFile::CalculateCRC(gametype))
+                                                    << ". Checksum stored at 0x98: " << DebugLog::Hex(gametype.CombatEvolvedCRC) << ".";
+                            if (fileVersion == GameVersion::CombatEvolved) {
+                                GametypeFile::FromCombatEvolved(gametype);
+                            }
+                            SetGametypeGame(static_cast<int>(fileVersion));
 
                             int iGtMod1 = static_cast<int>(gametype.GtMod1);
                             int iGtMod2 = static_cast<int>(gametype.GtMod2);
@@ -57,7 +74,7 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                                 reversedByte |= ((byte >> i) & 1) << (7 - i);
                             }
                             std::bitset<8> reversedBinaryByte(byte);
-                            std::cout << "Parameters: " << gametype.Parameters << " (" << reversedBinaryByte << ")" << std::endl;
+                            DebugLog::Debug("File") << "Parameters: " << DebugLog::Hex(gametype.Parameters) << "; its first byte, bits 7 to 0: " << reversedBinaryByte.to_string();
                             // 0 = Other players on radar, 1 = Friend indicators on screen, 2 = Infinite grenades, 3 = No shields, 4 = Invisible players
                             // 5 = Starting equipment (1 = generic, 0 = custom), 6 = Only friends on radar, 7 = Unknown
                             bool bShowRadar = reversedBinaryByte.test(0);
@@ -69,8 +86,12 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                             bool bAllPlayersOnRadar = reversedBinaryByte.test(6);
                             bool bUnknown = reversedBinaryByte.test(7);
 
-                            std::cout << "bShowRadar: " << bShowRadar << ", bFriendIndicatorsOnScreen: " << bFriendIndicatorsOnScreen << ", bInfiniteGrenades: " << bInfiniteGrenades << ", bNoShields: " << bNoShields << std::endl;
-                            std::cout << "bInvisiblePlayers: " << bInvisiblePlayers << ", bCustomStartingEquipment: " << bCustomStartingEquipment << ", bAllPlayersOnRadar: " << bAllPlayersOnRadar << ", bUnknown: " << bUnknown << std::endl;
+                            // The names here say what a set bit means, which for bits 5 and 6 is
+                            // the opposite of what the variables above are called.
+                            DebugLog::Debug("File") << "  bit 0 motion tracker on: " << bShowRadar << ", bit 1 friend indicators on screen: " << bFriendIndicatorsOnScreen
+                                                    << ", bit 2 infinite grenades: " << bInfiniteGrenades << ", bit 3 no shields: " << bNoShields;
+                            DebugLog::Debug("File") << "  bit 4 invisible players: " << bInvisiblePlayers << ", bit 5 generic starting equipment: " << bCustomStartingEquipment
+                                                    << ", bit 6 only friends on motion tracker: " << bAllPlayersOnRadar << ", bit 7 (unknown): " << bUnknown;
 
                             if (bAllPlayersOnRadar == 1) {
                                 SetInt(39, 0);
@@ -198,53 +219,51 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                             // Time limit
                             SetInt(2, gametype.TimeLimit);
 
-                            // Print actual gametype modifiers
-                            //std::cout << "GtMod1: " << iGtMod1 << std::endl;
-                            //::cout << "GtMod2: " << iGtMod2 << std::endl;
-                            //std::cout << "GtMod3: " << iGtMod3 << std::endl;
-                            //std::cout << "GtMod4: " << iGtMod4 << std::endl;
-                            //std::cout << "GtMod5: " << gametype.GtMod5 << std::endl;
+                            // For Slayer, modifiers 1 and 2 are stored the other way round
+                            // from how they are shown (0 in the file is 1 in the list).
+                            DebugLog::Debug("File") << "Modifier actual values from file: 1 = " << iGtMod1 << ", 2 = " << iGtMod2 << ", 3 = " << iGtMod3 << ", 4 = " << iGtMod4
+                                                    << ", 5 = " << static_cast<unsigned int>(gametype.GtMod5) << (gametype.GameMode == 2 ? " (in Slayer, modifiers 1 & 2 are inverted)" : "");
 
                             if (gametype.GameMode == 2) {
                                 check_gtmod1->Checked = (iGtMod1 == 1) ? false : true;
                                 check_gtmod2->Checked = (iGtMod2 == 1) ? false : true;
                                 check_gtmod3->Checked = (iGtMod3 == 1) ? true : false;
                                 check_gtmod4->Checked = (iGtMod4 == 1) ? true : false;
-                                list_properties->Items[4]->SubItems[1]->Text = (iGtMod1 == 1) ? System::Convert::ToString(0) : System::Convert::ToString(1);
-                                list_properties->Items[5]->SubItems[1]->Text = (iGtMod1 == 1) ? System::Convert::ToString(0) : System::Convert::ToString(1);
-                                list_properties->Items[6]->SubItems[1]->Text = System::Convert::ToString(iGtMod3);
-                                list_properties->Items[7]->SubItems[1]->Text = System::Convert::ToString(iGtMod4);
-                                list_properties->Items[8]->SubItems[1]->Text = System::Convert::ToString(static_cast<UInt32>(gametype.GtMod5));
+                                PropertyRow(4)->SubItems[1]->Text = (iGtMod1 == 1) ? System::Convert::ToString(0) : System::Convert::ToString(1);
+                                PropertyRow(5)->SubItems[1]->Text = (iGtMod2 == 1) ? System::Convert::ToString(0) : System::Convert::ToString(1);
+                                PropertyRow(6)->SubItems[1]->Text = System::Convert::ToString(iGtMod3);
+                                PropertyRow(7)->SubItems[1]->Text = System::Convert::ToString(iGtMod4);
+                                PropertyRow(8)->SubItems[1]->Text = System::Convert::ToString(static_cast<UInt32>(gametype.GtMod5));
                             } else {
                                 check_gtmod1->Checked = (iGtMod1 == 1) ? true : false;
                                 check_gtmod2->Checked = (iGtMod2 == 1) ? true : false;
                                 check_gtmod3->Checked = (iGtMod3 == 1) ? true : false;
                                 check_gtmod4->Checked = (iGtMod4 == 1) ? true : false;
-                                list_properties->Items[4]->SubItems[1]->Text = System::Convert::ToString(iGtMod1);
-                                list_properties->Items[5]->SubItems[1]->Text = System::Convert::ToString(iGtMod2);
-                                list_properties->Items[6]->SubItems[1]->Text = System::Convert::ToString(iGtMod3);
-                                list_properties->Items[7]->SubItems[1]->Text = System::Convert::ToString(iGtMod4);
-                                list_properties->Items[8]->SubItems[1]->Text = System::Convert::ToString(static_cast<UInt32>(gametype.GtMod5));
+                                PropertyRow(4)->SubItems[1]->Text = System::Convert::ToString(iGtMod1);
+                                PropertyRow(5)->SubItems[1]->Text = System::Convert::ToString(iGtMod2);
+                                PropertyRow(6)->SubItems[1]->Text = System::Convert::ToString(iGtMod3);
+                                PropertyRow(7)->SubItems[1]->Text = System::Convert::ToString(iGtMod4);
+                                PropertyRow(8)->SubItems[1]->Text = System::Convert::ToString(static_cast<UInt32>(gametype.GtMod5));
+                            }
+
+                            if (gametype.GameMode == 5) {
+                                // Race type: show it in its dropdown on the Normal tab
+                                SetInt(3, iGtMod1);
                             }
 
                             SetInt(7, gametype.GtMod5);
+
+                            // Oddball-only settings (zero for the other game modes)
+                            SetInt(41, gametype.OddballTraitWithBall);
+                            SetInt(42, gametype.OddballTraitWithoutBall);
+                            SetInt(43, gametype.OddballType);
+                            SetInt(44, gametype.OddballBallCount);
                             
-                            DWORD OldCRC = gametype.NewCRC;
-
-                            
-                            uint32_t NewCRC = GametypeFile::CalculateCRC(gametype);
-
-                            
-                            gametype.NewCRC = NewCRC;
-
-                            std::cout << "Old CRC: " << std::hex << OldCRC << std::dec << " (" << OldCRC << ")" << std::endl;
-                            std::cout << "New CRC: " << std::hex << NewCRC << std::dec << " (" << NewCRC << ")" << std::endl;
-
                             label_save_no->Visible = false;
                             label_saveas_no->Visible = false;
 
-                            if (OldCRC != NewCRC) {
-                                std::cerr << "CRC mismatch!" << std::endl;
+                            if (!bCrcValid) {
+                                DebugLog::Warning("File") << "Checksum mismatch! The file was changed by something that did not update its checksum, or it is damaged. Save to update the checksum.";
                                 label_warning->Text = "CRC mismatch!";
                                 // Get a system icon (e.g., information icon)
                                 System::Drawing::Icon^ infoIcon = System::Drawing::SystemIcons::Warning;
@@ -269,31 +288,43 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                             }
 
                             UpdateBanner();
+                            DebugLog::Info("File") << "Opened \"" << Utf8(name) << "\" from " << Utf8(selectedFileName);
 
-                            if (gametype.NewCRC != 0) {
-                                break;
-                            }
+                            break; // a file holds one gametype
                         }
                     }
-            
+
 
                 }
                 else {
-			        MessageBox::Show("Please select a valid HaloCE gametype file. (blam.lst)\n\nBy default they are located in C:\\Users\\<username>\\Documents\\My Games\\Halo CE\\savegames\\<gametype>\\blam.lst", "Invalid gametype selected", MessageBoxButtons::OK, MessageBoxIcon::Error);
+                    DebugLog::Warning("File") << "Not opened: the file must be named blam.lst, and this one is " << Utf8(Path::GetFileName(selectedFileName)) << ".";
+			        MessageBox::Show("Please select a valid Halo gametype file. (blam.lst)\n\nBy default they are located in C:\\Users\\<username>\\Documents\\My Games\\Halo CE\\savegames\\<gametype>\\blam.lst for Halo Custom Edition, and in My Games\\Halo\\savegames for Halo Combat Evolved.", "Invalid gametype selected", MessageBoxButtons::OK, MessageBoxIcon::Error);
                 }
+            }
+            else {
+                DebugLog::Info("File") << "Open cancelled.";
             }
         } else if (tab_file->SelectedIndex > 0) {
             System::String^ SNewFilePath;
             std::wstring sNewFilePath;
             if (tab_file->SelectedIndex == 1) {
-                std::cout << "[Save]" << std::endl;
+                DebugLog::Info("File") << "Save: " << (System::String::IsNullOrEmpty(SFilePath) ? std::string("no gametype is open") : Utf8(SFilePath));
             } else if (tab_file->SelectedIndex == 2) {
-                std::cout << "[Save As]" << std::endl;
+                DebugLog::Info("File") << "Save As: choosing where to save.";
                 SaveFileDialog^ saveFileDialog1 = gcnew SaveFileDialog();
-                saveFileDialog1->Filter = "HaloCE Gametype|blam.lst|All Files|*.*"; // Filter for gametypes, or other files (if you want it to fail later)
+                // One file type per game; choosing one sets which game the gametype is saved for.
+                saveFileDialog1->Filter = "Halo Custom Edition Gametypes|blam.lst|Halo Combat Evolved Gametypes|blam.lst|All Files|*.*";
+                saveFileDialog1->FilterIndex = iGametypeGame + 1;
                 if (saveFileDialog1->ShowDialog() == System::Windows::Forms::DialogResult::OK) {
                     SNewFilePath = saveFileDialog1->FileName;
                     sNewFilePath = ConvertSystemStringToWString(SNewFilePath);
+                    DebugLog::Info("File") << "Save As: " << Utf8(SNewFilePath);
+                    if (saveFileDialog1->FilterIndex == 1 || saveFileDialog1->FilterIndex == 2) {
+                        SetGametypeGame(saveFileDialog1->FilterIndex - 1);
+                    }
+                }
+                else {
+                    DebugLog::Info("File") << "Save As cancelled.";
                 }
             }
 
@@ -306,7 +337,13 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
             }
             {
                 for (Gametype& gametype : gametypes) {
-                    // Do the thing
+                    // The record exactly as it is in the file, to tell whether anything changed.
+                    const Gametype original = gametype;
+                    const GameVersion fileVersion = GametypeFile::DetectVersion(original, GameVersion::CustomEdition);
+                    if (fileVersion == GameVersion::CombatEvolved) {
+                        GametypeFile::FromCombatEvolved(gametype);
+                    }
+
                     // Copy data from interface to gametype struct
                     
                     // Name
@@ -315,21 +352,21 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                     wcscpy_s(gametype.Name, wch);
 
                     // GameMode
-                    String^ SGameMode = list_properties->Items[1]->SubItems[1]->Text;
+                    String^ SGameMode = PropertyRow(1)->SubItems[1]->Text;
                     gametype.GameMode = Convert::ToUInt32(SGameMode);
 
                     // TeamPlay
-                    String^ STeamPlay = list_properties->Items[9]->SubItems[1]->Text;
+                    String^ STeamPlay = PropertyRow(9)->SubItems[1]->Text;
                     gametype.TeamPlay = Convert::ToUInt32(STeamPlay);
 
                     // Parameters
-                    bool bShowRadar = (list_properties->Items[40]->SubItems[1]->Text == "1");
-                    bool bFriendIndicatorsOnScreen = (list_properties->Items[42]->SubItems[1]->Text == "1");
-                    bool bInfiniteGrenades = (list_properties->Items[23]->SubItems[1]->Text == "1");
-                    bool bNoShields = (list_properties->Items[18]->SubItems[1]->Text == "0");
-                    bool bInvisiblePlayers = (list_properties->Items[20]->SubItems[1]->Text == "1");
-                    bool bCustomStartingEquipment = (list_properties->Items[22]->SubItems[1]->Text == "0");
-                    bool bAllPlayersOnRadar = (list_properties->Items[41]->SubItems[1]->Text == "0");
+                    bool bShowRadar = (PropertyRow(40)->SubItems[1]->Text == "1");
+                    bool bFriendIndicatorsOnScreen = (PropertyRow(42)->SubItems[1]->Text == "1");
+                    bool bInfiniteGrenades = (PropertyRow(23)->SubItems[1]->Text == "1");
+                    bool bNoShields = (PropertyRow(18)->SubItems[1]->Text == "0");
+                    bool bInvisiblePlayers = (PropertyRow(20)->SubItems[1]->Text == "1");
+                    bool bCustomStartingEquipment = (PropertyRow(22)->SubItems[1]->Text == "0");
+                    bool bAllPlayersOnRadar = (PropertyRow(41)->SubItems[1]->Text == "0");
                     bool bUnknown = false;
 
                     // Create a reversed binary byte
@@ -347,96 +384,96 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
 
                     // Output the reversed binary byte
                     std::bitset<8> reversedBinaryByteBitset(reversedBinaryByte);
-                    std::cout << "Parameters: " << static_cast<int>(reversedBinaryByte) << " (" << reversedBinaryByteBitset << ")" << std::endl;
+                    DebugLog::Debug("File") << "Parameters to save: " << DebugLog::Hex(reversedBinaryByte) << "; bits 7 to 0: " << reversedBinaryByteBitset.to_string();
                     unsigned int reversedParameters = reversedBinaryByte;
                     gametype.Parameters = reversedParameters;
 
                     // NavIndicator
-                    String^ SNavIndicator = list_properties->Items[39]->SubItems[1]->Text;
+                    String^ SNavIndicator = PropertyRow(39)->SubItems[1]->Text;
                     gametype.NavIndicator = Convert::ToUInt32(SNavIndicator);
 
                     // OddManOut
-                    String^ SOddManOut = list_properties->Items[19]->SubItems[1]->Text;
+                    String^ SOddManOut = PropertyRow(19)->SubItems[1]->Text;
                     gametype.OddManOut = Convert::ToUInt32(SOddManOut);
 
                     // RespawnTimeGrowth
-                    String^ SRespawnTimeGrowth = list_properties->Items[15]->SubItems[1]->Text;
+                    String^ SRespawnTimeGrowth = PropertyRow(15)->SubItems[1]->Text;
                     gametype.RespawnTimeGrowth = Convert::ToUInt32(SRespawnTimeGrowth);
 
                     // RespawnTime
-                    String^ SRespawnTime = list_properties->Items[14]->SubItems[1]->Text;
+                    String^ SRespawnTime = PropertyRow(14)->SubItems[1]->Text;
                     gametype.RespawnTime = Convert::ToUInt32(SRespawnTime);
 
                     // SuicidePenalty
-                    String^ SSuicidePenalty = list_properties->Items[16]->SubItems[1]->Text;
+                    String^ SSuicidePenalty = PropertyRow(16)->SubItems[1]->Text;
                     gametype.SuicidePenalty = Convert::ToUInt32(SSuicidePenalty);
 
                     // NumLives
-                    String^ SNumLives = list_properties->Items[13]->SubItems[1]->Text;
+                    String^ SNumLives = PropertyRow(13)->SubItems[1]->Text;
                     gametype.NumLives = Convert::ToUInt32(SNumLives);
 
                     // Health
-                    String^ SHealth = list_properties->Items[17]->SubItems[1]->Text;
+                    String^ SHealth = PropertyRow(17)->SubItems[1]->Text;
                     gametype.Health = Convert::ToSingle(SHealth);
 
                     // ScoreLimit
-                    String^ SScoreLimit = list_properties->Items[2]->SubItems[1]->Text;
+                    String^ SScoreLimit = PropertyRow(2)->SubItems[1]->Text;
                     gametype.ScoreLimit = Convert::ToUInt32(SScoreLimit);
 
                     // WeaponSet
-                    String^ SWeaponSet = list_properties->Items[21]->SubItems[1]->Text;
+                    String^ SWeaponSet = PropertyRow(21)->SubItems[1]->Text;
                     gametype.WeaponSet = Convert::ToUInt32(SWeaponSet);
 
                     // RedVehicles
-                    int iRedVehicleSet = Convert::ToUInt32(list_properties->Items[25]->SubItems[1]->Text);
-                    int iRedWarthogs = Convert::ToUInt32(list_properties->Items[26]->SubItems[1]->Text);
-                    int iRedGhosts = Convert::ToUInt32(list_properties->Items[27]->SubItems[1]->Text);
-                    int iRedScorpions = Convert::ToUInt32(list_properties->Items[28]->SubItems[1]->Text);
-                    int iRedRocketHogs = Convert::ToUInt32(list_properties->Items[29]->SubItems[1]->Text);
-                    int iRedBanshees = Convert::ToUInt32(list_properties->Items[30]->SubItems[1]->Text);
-                    int iRedTurrets = Convert::ToUInt32(list_properties->Items[31]->SubItems[1]->Text);
+                    int iRedVehicleSet = Convert::ToUInt32(PropertyRow(25)->SubItems[1]->Text);
+                    int iRedWarthogs = Convert::ToUInt32(PropertyRow(26)->SubItems[1]->Text);
+                    int iRedGhosts = Convert::ToUInt32(PropertyRow(27)->SubItems[1]->Text);
+                    int iRedScorpions = Convert::ToUInt32(PropertyRow(28)->SubItems[1]->Text);
+                    int iRedRocketHogs = Convert::ToUInt32(PropertyRow(29)->SubItems[1]->Text);
+                    int iRedBanshees = Convert::ToUInt32(PropertyRow(30)->SubItems[1]->Text);
+                    int iRedTurrets = Convert::ToUInt32(PropertyRow(31)->SubItems[1]->Text);
                     if (iRedVehicleSet != 8) {
                         iRedWarthogs = 4; iRedGhosts = 4; iRedScorpions = 4; iRedRocketHogs = 4; iRedBanshees = 4; iRedTurrets = 4;
                     }
                     gametype.RedVehicles = GametypeFile::SetVehicleValue(0, iRedVehicleSet, iRedWarthogs, iRedGhosts, iRedScorpions, iRedRocketHogs, iRedBanshees, iRedTurrets);
 
                     // BlueVehicles
-                    int iBlueVehicleSet = Convert::ToUInt32(list_properties->Items[32]->SubItems[1]->Text);
-                    int iBlueWarthogs = Convert::ToUInt32(list_properties->Items[33]->SubItems[1]->Text);
-                    int iBlueGhosts = Convert::ToUInt32(list_properties->Items[34]->SubItems[1]->Text);
-                    int iBlueScorpions = Convert::ToUInt32(list_properties->Items[35]->SubItems[1]->Text);
-                    int iBlueRocketHogs = Convert::ToUInt32(list_properties->Items[36]->SubItems[1]->Text);
-                    int iBlueBanshees = Convert::ToUInt32(list_properties->Items[37]->SubItems[1]->Text);
-                    int iBlueTurrets = Convert::ToUInt32(list_properties->Items[38]->SubItems[1]->Text);
+                    int iBlueVehicleSet = Convert::ToUInt32(PropertyRow(32)->SubItems[1]->Text);
+                    int iBlueWarthogs = Convert::ToUInt32(PropertyRow(33)->SubItems[1]->Text);
+                    int iBlueGhosts = Convert::ToUInt32(PropertyRow(34)->SubItems[1]->Text);
+                    int iBlueScorpions = Convert::ToUInt32(PropertyRow(35)->SubItems[1]->Text);
+                    int iBlueRocketHogs = Convert::ToUInt32(PropertyRow(36)->SubItems[1]->Text);
+                    int iBlueBanshees = Convert::ToUInt32(PropertyRow(37)->SubItems[1]->Text);
+                    int iBlueTurrets = Convert::ToUInt32(PropertyRow(38)->SubItems[1]->Text);
                     if (iBlueVehicleSet != 8) {
                         iBlueWarthogs = 4; iBlueGhosts = 4; iBlueScorpions = 4; iBlueRocketHogs = 4; iBlueBanshees = 4; iBlueTurrets = 4;
                     }
                     gametype.BlueVehicles = GametypeFile::SetVehicleValue(0, iBlueVehicleSet, iBlueWarthogs, iBlueGhosts, iBlueScorpions, iBlueRocketHogs, iBlueBanshees, iBlueTurrets);
 
                     // VehicleRespawnTime
-                    String^ SVehicleRespawnTime = list_properties->Items[24]->SubItems[1]->Text;
+                    String^ SVehicleRespawnTime = PropertyRow(24)->SubItems[1]->Text;
                     gametype.VehicleRespawnTime = Convert::ToUInt32(SVehicleRespawnTime);
 
                     // FriendlyFire
-                    String^ SFriendlyFire = list_properties->Items[11]->SubItems[1]->Text;
+                    String^ SFriendlyFire = PropertyRow(11)->SubItems[1]->Text;
                     gametype.FriendlyFire = Convert::ToUInt32(SFriendlyFire);
 
                     // FriendlyFirePenalty
-                    String^ SFriendlyFirePenalty = list_properties->Items[12]->SubItems[1]->Text;
+                    String^ SFriendlyFirePenalty = PropertyRow(12)->SubItems[1]->Text;
                     gametype.FriendlyFirePenalty = Convert::ToUInt32(SFriendlyFirePenalty);
 
                     // TeamBalance
-                    String^ STeamBalance = list_properties->Items[10]->SubItems[1]->Text;
+                    String^ STeamBalance = PropertyRow(10)->SubItems[1]->Text;
                     gametype.TeamBalance = Convert::ToUInt32(STeamBalance);
 
                     // TimeLimit
-                    String^ STimeLimit = list_properties->Items[3]->SubItems[1]->Text;
+                    String^ STimeLimit = PropertyRow(3)->SubItems[1]->Text;
                     gametype.TimeLimit = Convert::ToUInt32(STimeLimit);
 
 
                     if (gametype.GameMode == 2) {
                         // GtMod1
-                        String^ SGtMod1 = list_properties->Items[4]->SubItems[1]->Text;
+                        String^ SGtMod1 = PropertyRow(4)->SubItems[1]->Text;
                         if (SGtMod1 == "1") {
                             gametype.GtMod1 = 0;
                         }
@@ -445,7 +482,7 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                         }
                         
                         // GtMod2
-                        String^ SGtMod2 = list_properties->Items[5]->SubItems[1]->Text;
+                        String^ SGtMod2 = PropertyRow(5)->SubItems[1]->Text;
                         if (SGtMod2 == "1") {
                             gametype.GtMod2 = 0;
                         }
@@ -455,36 +492,41 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                     }
                     else {
                         // GtMod1
-                        String^ SGtMod1 = list_properties->Items[4]->SubItems[1]->Text;
-                        gametype.GtMod1 = Convert::ToUInt32(SGtMod1);
+                        String^ SGtMod1 = PropertyRow(4)->SubItems[1]->Text;
+                        gametype.GtMod1 = static_cast<BYTE>(System::Math::Min(Convert::ToUInt32(SGtMod1), 255u)); // one byte in the file
 
                         // GtMod2
-                        String^ SGtMod2 = list_properties->Items[5]->SubItems[1]->Text;
-                        gametype.GtMod2 = Convert::ToUInt32(SGtMod2);
+                        String^ SGtMod2 = PropertyRow(5)->SubItems[1]->Text;
+                        gametype.GtMod2 = static_cast<BYTE>(System::Math::Min(Convert::ToUInt32(SGtMod2), 255u)); // one byte in the file
                     }
                     // GtMod3
-                    String^ SGtMod3 = list_properties->Items[6]->SubItems[1]->Text;
-                    gametype.GtMod3 = Convert::ToUInt32(SGtMod3);
+                    String^ SGtMod3 = PropertyRow(6)->SubItems[1]->Text;
+                    gametype.GtMod3 = static_cast<BYTE>(System::Math::Min(Convert::ToUInt32(SGtMod3), 255u)); // one byte in the file
 
                     // GtMod4
-                    String^ SGtMod4 = list_properties->Items[7]->SubItems[1]->Text;
-                    gametype.GtMod4 = Convert::ToUInt32(SGtMod4);
+                    String^ SGtMod4 = PropertyRow(7)->SubItems[1]->Text;
+                    gametype.GtMod4 = static_cast<BYTE>(System::Math::Min(Convert::ToUInt32(SGtMod4), 255u)); // one byte in the file
 
                     // GtMod5
-                    String^ SGtMod5 = list_properties->Items[8]->SubItems[1]->Text;
+                    String^ SGtMod5 = PropertyRow(8)->SubItems[1]->Text;
                     gametype.GtMod5 = Convert::ToUInt32(SGtMod5);
 
-                    // Modify gametype data here
-                    DWORD OldCRC = gametype.NewCRC;
+                    // Oddball-only settings
+                    gametype.OddballTraitWithBall = Convert::ToUInt32(PropertyRow(43)->SubItems[1]->Text);
+                    gametype.OddballTraitWithoutBall = Convert::ToUInt32(PropertyRow(44)->SubItems[1]->Text);
+                    gametype.OddballType = Convert::ToUInt32(PropertyRow(45)->SubItems[1]->Text);
+                    gametype.OddballBallCount = Convert::ToUInt32(PropertyRow(46)->SubItems[1]->Text);
 
-                    uint32_t NewCRC = GametypeFile::CalculateCRC(gametype);
+                    // Arrange the record for the game it is being saved for and set its checksum.
+                    const GameVersion saveVersion = static_cast<GameVersion>(iGametypeGame);
+                    GametypeFile::PrepareForWrite(gametype, saveVersion, (fileVersion == saveVersion) ? &original : nullptr);
+                    const bool bChanged = std::memcmp(&gametype, &original, sizeof(Gametype)) != 0;
+                    DebugLog::Debug("File") << "Gametype prepared for " << (saveVersion == GameVersion::CombatEvolved ? "Halo Combat Evolved" : "Halo Custom Edition")
+                                            << (fileVersion == saveVersion ? " (the same game as the file)" : " (different game from the file)") << ", checksum "
+                                            << DebugLog::Hex(saveVersion == GameVersion::CombatEvolved ? gametype.CombatEvolvedCRC : gametype.CRC)
+                                            << (bChanged ? "; it differs from the file." : "; it is identical to the file.");
 
-                    gametype.NewCRC = NewCRC;
-
-                    std::cout << "Old CRC: " << std::hex << OldCRC << std::dec << " (" << OldCRC << ")" << std::endl;
-                    std::cout << "New CRC: " << std::hex << NewCRC << std::dec << " (" << NewCRC << ")" << std::endl;
-
-                    if (OldCRC != NewCRC || tab_file->SelectedIndex == 2) {
+                    if (bChanged || tab_file->SelectedIndex == 2) {
                         if (tab_file->SelectedIndex == 1) { // save
                             GametypeFile::Backup(filePath, iBackupIndex);
                         }
@@ -494,9 +536,10 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                         }
 
                         if (filePath.empty()) {
-                            std::cout << "No file selected." << std::endl;
+                            DebugLog::Info("File") << "Nothing saved: no file was chosen.";
                         }
                         else if (!GametypeFile::Write(filePath, gametypes, rawFile, bZeroExtraBytes)) {
+                            DebugLog::Error("File") << "Save failed: unable to write " << filePath;
                             using namespace InfoBox;
                             CustomInfoBox^ infoBox = gcnew CustomInfoBox();
                             infoBox->StartPosition = FormStartPosition::CenterParent; // Center the dialog
@@ -516,7 +559,7 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
 
                             picbox_notify->Image = nullptr;
                             label_warning->Text = "";
-                            std::cout << "blam.lst has been saved with updated data." << std::endl;
+                            DebugLog::Info("File") << "Saved \"" << Utf8(text_name->Text) << "\" to " << filePath;
                             using namespace InfoBox;
                             CustomInfoBox^ infoBox = gcnew CustomInfoBox();
                             infoBox->StartPosition = FormStartPosition::CenterParent; // Center the dialog
@@ -532,7 +575,7 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
                             }
                         }
                     } else {
-                        std::cout << "Nothing saved because no changes have been made." << std::endl;
+                        DebugLog::Info("File") << "Nothing saved: the gametype is identical to the one in " << filePath;
                         using namespace InfoBox;
                         CustomInfoBox^ infoBox = gcnew CustomInfoBox();
                         infoBox->StartPosition = FormStartPosition::CenterParent; // Center the dialog
@@ -569,7 +612,7 @@ System::Void MainForm::tab_file_click(System::Object^ sender, System::EventArgs^
     }
 
 void MainForm::ShowSaveError(System::String^ message) {
-    std::cerr << "Save failed." << std::endl;
+    DebugLog::Error("File") << "Save failed: " << Utf8(message);
     using namespace InfoBox;
     CustomInfoBox^ infoBox = gcnew CustomInfoBox();
     infoBox->StartPosition = FormStartPosition::CenterParent;

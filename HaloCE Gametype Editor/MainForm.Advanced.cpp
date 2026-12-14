@@ -1,8 +1,82 @@
 // Advanced tab list view handlers.
 #include "MainForm.h"
+#include "PropertyOffsets.h"
 
 namespace HaloCEGametypeEditor {
 
+// The Advanced list is shown in file order (see SortPropertyRows), but the code
+// refers to a row by the position it has in the designer. PropertyRow returns the
+// row for that original position, wherever it is now shown.
+System::Windows::Forms::ListViewItem^ MainForm::PropertyRow(int index) {
+    if (propertyRows == nullptr) {
+        propertyRows = gcnew cli::array<System::Windows::Forms::ListViewItem^>(list_properties->Items->Count);
+        list_properties->Items->CopyTo(propertyRows, 0);
+    }
+    return propertyRows[index];
+}
+
+// The original position of a row; the opposite of PropertyRow.
+int MainForm::PropertyIndex(System::Windows::Forms::ListViewItem^ row) {
+    PropertyRow(0);
+    return System::Array::IndexOf(propertyRows, row);
+}
+
+// Fills the Offset column: where each property is stored in blam.lst for the game
+// the gametype is saved for. A property that only uses part of a field shows its
+// bits in brackets, e.g. "0x60 (0-3)" is bits 0 to 3 of the field at 0x60.
+System::Void MainForm::UpdateOffsetColumn() {
+    const int iOffsetSubItem = 4; // after name, value, data type and description
+    PropertyRow(0);
+    for (int row = 0; row < propertyRows->Length; row++) {
+        System::String^ SOffset = "";
+        PropertyLocation location;
+        if (GetPropertyLocation(row, location, iGametypeGame == 1)) {
+            SOffset = System::String::Format("0x{0:X2}", location.offset);
+            if (location.firstBit >= 0 && location.firstBit == location.lastBit) {
+                SOffset += System::String::Format(" ({0})", location.firstBit);
+            }
+            else if (location.firstBit >= 0) {
+                SOffset += System::String::Format(" ({0}-{1})", location.firstBit, location.lastBit);
+            }
+        }
+        if (propertyRows[row]->SubItems->Count > iOffsetSubItem) {
+            propertyRows[row]->SubItems[iOffsetSubItem]->Text = SOffset;
+        }
+        else {
+            propertyRows[row]->SubItems->Add(SOffset);
+        }
+    }
+}
+
+// Puts the rows of the Advanced list in the order they are stored in the file:
+// by offset, then by bit for properties that share a field. The group headings
+// are turned off because they would split that order up.
+System::Void MainForm::SortPropertyRows() {
+    PropertyRow(0);
+    const int iCount = propertyRows->Length;
+    cli::array<int>^ keys = gcnew cli::array<int>(iCount);
+    cli::array<System::Windows::Forms::ListViewItem^>^ sorted = gcnew cli::array<System::Windows::Forms::ListViewItem^>(iCount);
+    for (int row = 0; row < iCount; row++) {
+        PropertyLocation location;
+        keys[row] = System::Int32::MaxValue; // a row without a location stays at the end
+        if (GetPropertyLocation(row, location, iGametypeGame == 1)) {
+            keys[row] = location.offset * 64 + (location.firstBit < 0 ? 0 : location.firstBit);
+        }
+        // Insertion sort, so rows with the same key keep their order.
+        int position = row;
+        while (position > 0 && keys[PropertyIndex(sorted[position - 1])] > keys[row]) {
+            sorted[position] = sorted[position - 1];
+            position--;
+        }
+        sorted[position] = propertyRows[row];
+    }
+
+    list_properties->BeginUpdate();
+    list_properties->ShowGroups = false;
+    list_properties->Items->Clear();
+    list_properties->Items->AddRange(sorted);
+    list_properties->EndUpdate();
+}
 System::Void MainForm::list_properties_indexchanged(System::Object^ sender, System::EventArgs^ e) {
     using namespace System;
     using namespace System::Collections::Generic;
@@ -11,7 +85,8 @@ System::Void MainForm::list_properties_indexchanged(System::Object^ sender, Syst
     List<int>^ selectedIndices = gcnew List<int>();
 
     // Iterate through the selected indices and add them to the list
-    for each (int index in list_properties->SelectedIndices) {
+    for each (System::Windows::Forms::ListViewItem^ selectedRow in list_properties->SelectedItems) {
+        int index = PropertyIndex(selectedRow); // original row number, not its position on screen
         // Make sure the index is within the valid range
         if (index >= 0 && index < list_properties->Items->Count) {
             // Set focus to the second column of the selected row
@@ -21,7 +96,7 @@ System::Void MainForm::list_properties_indexchanged(System::Object^ sender, Syst
             }
             else {
                 // Access the embedded resource
-                System::IO::Stream^ htmlStream = System::Reflection::Assembly::GetExecutingAssembly()->GetManifestResourceStream("details_" + index + ".html");
+                System::IO::Stream^ htmlStream = System::Reflection::Assembly::GetExecutingAssembly()->GetManifestResourceStream(gcnew String(DetailsPageName(index)) + ".html");
 
                 // Check if the stream is not null
                 if (htmlStream != nullptr) {
@@ -31,8 +106,8 @@ System::Void MainForm::list_properties_indexchanged(System::Object^ sender, Syst
 
                     std::string shtmlContent = ConvertSystemStringToStdString(ShtmlContent);
                     size_t pos = 0;
-                    const std::string oldString = "style.css";
-                    const std::string newString = GetTempFilePath() + "\\style.css";
+                    const std::string oldString = "Style.css";
+                    const std::string newString = GetTempFilePath() + "\\Style.css";
                     while ((pos = shtmlContent.find(oldString, pos)) != std::string::npos) {
                         shtmlContent.replace(pos, oldString.length(), newString);
                         pos += newString.length();
@@ -42,6 +117,7 @@ System::Void MainForm::list_properties_indexchanged(System::Object^ sender, Syst
                 }
                 else {
                     // Handle the case where the resource stream is null
+                    DebugLog::Error("Details") << "The built-in details page \"" << DetailsPageName(index) << "\" is missing from the program.";
                     MessageBox::Show("Failed to load embedded HTML resource.", "Error", MessageBoxButtons::OK, MessageBoxIcon::Error);
                 }
             }
@@ -61,10 +137,11 @@ System::Void MainForm::list_properties_doubleclick(System::Object^ sender, Syste
     using namespace System::Collections::Generic;
     using namespace System::Windows::Forms;
     List<int>^ selectedIndices = gcnew List<int>();
-    for each (int index in list_properties->SelectedIndices) {
-        inputDialog->SetTitle("Update property: " + list_properties->Items[index]->SubItems[0]->Text);
-        inputDialog->SetPrompt(list_properties->Items[index]->SubItems[3]->Text);
-        inputDialog->SetInputValue(list_properties->Items[index]->SubItems[1]->Text);
+    for each (System::Windows::Forms::ListViewItem^ selectedRow in list_properties->SelectedItems) {
+        int index = PropertyIndex(selectedRow); // original row number, not its position on screen
+        inputDialog->SetTitle("Update property: " + PropertyRow(index)->SubItems[0]->Text);
+        inputDialog->SetPrompt(PropertyRow(index)->SubItems[3]->Text);
+        inputDialog->SetInputValue(PropertyRow(index)->SubItems[1]->Text);
         break;
     }   
 
@@ -77,10 +154,12 @@ System::Void MainForm::list_properties_doubleclick(System::Object^ sender, Syste
             List<int>^ selectedIndices = gcnew List<int>();
             
             // Iterate through the selected indices and add them to the list
-            for each (int index in list_properties->SelectedIndices) {
+            for each (System::Windows::Forms::ListViewItem^ selectedRow in list_properties->SelectedItems) {
+                int index = PropertyIndex(selectedRow); // original row number, not its position on screen
                 // Make sure the index is within the valid range
                 if (index >= 0 && index < list_properties->Items->Count) {
                     if (list_properties->Items->Count > index) {
+                        DebugLog::Debug("Property") << "Advanced list: \"" << Utf8(newValue) << "\" entered for " << Utf8(PropertyRow(index)->SubItems[0]->Text) << ".";
                         Gametype g = {};
                         switch (index) {
                         case 0:
@@ -462,6 +541,14 @@ System::Void MainForm::list_properties_doubleclick(System::Object^ sender, Syste
                             }
 
                             SetInt(40, std::stoi(sFriendIndicators));
+                            break;
+                        }
+                        case 43:   // Trait with ball
+                        case 44:   // Trait without ball
+                        case 45:   // Ball type
+                        case 46: { // Ball spawn count
+                            // These rows sit two places after their SetInt index.
+                            SetInt(index - 2, std::stoi(ConvertSystemStringToStdString(newValue)));
                             break;
                         }
                         }

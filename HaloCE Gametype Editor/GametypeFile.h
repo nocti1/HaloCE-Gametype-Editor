@@ -11,6 +11,13 @@
 
 namespace HaloCEGametypeEditor {
 
+    // The two games store a gametype slightly differently (see Gametype in Structs.h).
+    // The values are also the ones saved in the registry and used as list indexes.
+    enum class GameVersion {
+        CustomEdition = 0, // Halo Custom Edition
+        CombatEvolved = 1, // Halo: Combat Evolved (retail)
+    };
+
     // Binary gametype file operations. This class has no dependency on the UI.
     class GametypeFile
     {
@@ -28,6 +35,19 @@ namespace HaloCEGametypeEditor {
         static bool Backup(const std::filesystem::path& filePath, int backupMode);
 
         static std::uint32_t CalculateCRC(const Gametype& gametype);
+
+        // Works out which game a record, exactly as read from a file, was saved for:
+        // the game whose checksum is correct. If neither checksum is correct it goes by
+        // which game's settings area holds data, and fallback is used when that does not
+        // decide it either. crcValid (optional) is set to whether a checksum was correct.
+        static GameVersion DetectVersion(const Gametype& record, GameVersion fallback, bool* crcValid = nullptr);
+        // Call on a record read from a Combat Evolved file: moves the gametype-specific
+        // settings to the fields the rest of the program uses (0x9C onwards).
+        static void FromCombatEvolved(Gametype& gametype);
+        // Call last, before writing: arranges the record for the given game and sets its
+        // checksum. original is the record as it was read from the file when that file is
+        // for the same game (its unused bytes are then kept), otherwise nullptr.
+        static void PrepareForWrite(Gametype& gametype, GameVersion version, const Gametype* original);
         static std::uint8_t GetVehicleValue(std::uint32_t value, std::uint8_t index);
         static std::uint32_t SetVehicleValue(
             std::uint32_t setting,

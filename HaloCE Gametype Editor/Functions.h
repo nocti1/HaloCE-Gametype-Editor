@@ -1,5 +1,6 @@
 #pragma once
 #include "SysIncludes.h"
+#include "DebugLog.h"
 
 #include <array>
 #include <cstdint>
@@ -28,6 +29,11 @@ inline std::string ConvertSystemStringToStdString(System::String^ systemString) 
     return std::string(reinterpret_cast<const char*>(static_cast<System::Byte*>(pinned)), bytes->Length);
 }
 
+// Short name for the conversion above, for writing a System::String to the debug console.
+inline std::string Utf8(System::String^ systemString) {
+    return ConvertSystemStringToStdString(systemString);
+}
+
 // Full Unicode conversion for file system paths.
 inline std::wstring ConvertSystemStringToWString(System::String^ systemString) {
     if (systemString == nullptr || systemString->Length == 0)
@@ -37,11 +43,15 @@ inline std::wstring ConvertSystemStringToWString(System::String^ systemString) {
     return std::wstring(wch, systemString->Length);
 }
 
-// The application's own version (from the executable's version resource), e.g. "1.0.1".
+// The application's own version (from the executable's version resource).
+// The third number is left out when it is zero: "1.1", but "1.1.2".
 inline System::String^ GetApplicationVersion() {
     try {
         System::Diagnostics::FileVersionInfo^ info = System::Diagnostics::FileVersionInfo::GetVersionInfo(
             System::Reflection::Assembly::GetExecutingAssembly()->Location);
+        if (info->FileBuildPart == 0) {
+            return System::String::Format("{0}.{1}", info->FileMajorPart, info->FileMinorPart);
+        }
         return System::String::Format("{0}.{1}.{2}", info->FileMajorPart, info->FileMinorPart, info->FileBuildPart);
     }
     catch (System::Exception^) {
@@ -73,24 +83,27 @@ inline bool FileExists(const std::string& filePath) {
     return std::filesystem::exists(filePath);
 }
 
-// <temp>\noctilucent\HaloCE Gametype Editor, created on demand. Empty path on failure.
+// The folder the program keeps its working files in (the details style sheet, its
+// images and the font): %LocalAppData%\noctilucent\HaloCE Gametype Editor, created on
+// demand. If %LocalAppData% is not set, the same folders under the temp directory
+// are used. Empty path on failure.
 inline std::filesystem::path GetTempDirectoryPath() {
     std::error_code error;
     std::filesystem::path tempPath;
 
-    wchar_t* tempDir = nullptr;
+    wchar_t* localAppData = nullptr;
     size_t length = 0;
-    if (_wdupenv_s(&tempDir, &length, L"TEMP") == 0 && tempDir != nullptr && tempDir[0] != L'\0') {
-        tempPath = tempDir;
+    if (_wdupenv_s(&localAppData, &length, L"LOCALAPPDATA") == 0 && localAppData != nullptr && localAppData[0] != L'\0') {
+        tempPath = localAppData;
     }
-    if (tempDir != nullptr) {
-        free(tempDir);
+    if (localAppData != nullptr) {
+        free(localAppData);
     }
 
     if (tempPath.empty()) {
         tempPath = std::filesystem::temp_directory_path(error);
         if (error) {
-            std::cerr << "Error: unable to determine the temp directory." << std::endl;
+            DebugLog::Error("App") << "Unable to find a data folder: %LocalAppData% is not set and the temp folder is unavailable (" << error.message() << ").";
             return std::filesystem::path();
         }
     }
@@ -100,7 +113,7 @@ inline std::filesystem::path GetTempDirectoryPath() {
 
     std::filesystem::create_directories(tempPath, error); // fine if it already exists
     if (!std::filesystem::is_directory(tempPath, error)) {
-        std::cerr << "Error creating directory in temp." << std::endl;
+        DebugLog::Error("App") << "Unable to create the data folder " << tempPath << ".";
         return std::filesystem::path();
     }
 
@@ -120,7 +133,7 @@ inline System::String^ SaveResource(std::string sName, std::string sResourceBase
     using namespace System;
     const std::filesystem::path directory = GetTempDirectoryPath();
     if (directory.empty()) {
-        std::cerr << "Error saving resource file: no temp directory." << std::endl;
+        DebugLog::Error("App") << "Unable to extract " << sName << ": there is no data folder.";
         return nullptr;
     }
 
@@ -132,10 +145,10 @@ inline System::String^ SaveResource(std::string sName, std::string sResourceBase
         try {
             array<Byte>^ bytes = Convert::FromBase64String(ConvertStdStringToSystemString(sResourceBase64));
             System::IO::File::WriteAllBytes(SPath, bytes);
-            std::cout << "Resource saved to file." << std::endl;
+            DebugLog::Info("App") << "Extracted " << sName << " to " << path << " (" << bytes->Length << " bytes).";
         }
-        catch (Exception^) {
-            std::cerr << "Error saving resource file." << std::endl;
+        catch (Exception^ ex) {
+            DebugLog::Error("App") << "Unable to extract " << sName << " to " << path << ": " << Utf8(ex->Message);
             return nullptr;
         }
     }

@@ -22,7 +22,7 @@
 #include <bitset>
 #include <cstdio>
 #include <vcclr.h>
-#include "includes/curl.h"
+#include "Includes/curl.h"
 #include <thread>
 #include <regex>
-#include "includes/nlohmann-json.hpp"
+#include "Includes/nlohmann-json.hpp"

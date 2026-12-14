@@ -66,10 +66,16 @@
       <AdditionalOptions>/Zc:twoPhase- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>libcurl.lib;ws2_32.lib;wldap32.lib;advapi32.lib;kernel32.lib;comdlg32.lib</AdditionalDependencies>
+      <AdditionalDependencies>Normaliz.lib;Ws2_32.lib;Wldap32.lib;Crypt32.lib;advapi32.lib;Includes/libcurl_a.lib</AdditionalDependencies>
       <EntryPointSymbol>main</EntryPointSymbol>
-      <IgnoreSpecificDefaultLibraries>libcmt.lib</IgnoreSpecificDefaultLibraries>
+      <SubSystem>NotSet</SubSystem>
+      <IgnoreSpecificDefaultLibraries>
+      </IgnoreSpecificDefaultLibraries>
     </Link>
+    <EmbeddedResource>
+      <LogicalName>
+      </LogicalName>
+    </EmbeddedResource>
     <Bscmake />
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -81,7 +87,7 @@
       <AdditionalOptions>/Zc:twoPhase- %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
-      <AdditionalDependencies>Normaliz.lib;Ws2_32.lib;Wldap32.lib;Crypt32.lib;advapi32.lib;includes/libcurl_a.lib</AdditionalDependencies>
+      <AdditionalDependencies>Normaliz.lib;Ws2_32.lib;Wldap32.lib;Crypt32.lib;advapi32.lib;Includes/libcurl_a.lib</AdditionalDependencies>
       <EntryPointSymbol>main</EntryPointSymbol>
       <SubSystem>NotSet</SubSystem>
       <IgnoreSpecificDefaultLibraries>
@@ -107,15 +113,19 @@
     <ClCompile Include="MainForm.Properties.cpp" />
     <ClCompile Include="MainForm.Settings.cpp" />
     <ClCompile Include="MainForm.Update.cpp" />
+    <ClCompile Include="DebugLog.cpp" />
     <ClCompile Include="GametypeFile.cpp" />
     <ClCompile Include="SettingsStore.cpp" />
     <ClCompile Include="UpdateService.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="DebugLog.h" />
     <ClInclude Include="Functions.h" />
     <ClInclude Include="GametypeFile.h" />
     <ClInclude Include="SettingsStore.h" />
     <ClInclude Include="UpdateService.h" />
+    <ClInclude Include="DetailsPages.h" />
+    <ClInclude Include="PropertyOffsets.h" />
     <ClInclude Include="SysIncludes.h" />
     <ClInclude Include="InfoBox.h">
       <FileType>CppForm</FileType>
@@ -147,90 +157,97 @@
   <ItemGroup>
     <Image Include="..\..\..\..\Downloads\HaloCE Gametype Editor.ico" />
     <Image Include="HaloCE Gametype Editor.ico" />
-    <Image Include="images\banner_bottom_1.png" />
-    <Image Include="images\banner_bottom_10.png" />
-    <Image Include="images\banner_bottom_2.png" />
-    <Image Include="images\banner_bottom_3.png" />
-    <Image Include="images\banner_bottom_4.png" />
-    <Image Include="images\banner_bottom_5.png" />
-    <Image Include="images\banner_bottom_6.png" />
-    <Image Include="images\banner_bottom_7.png" />
-    <Image Include="images\banner_info_1.png" />
-    <Image Include="images\banner_info_2.png" />
-    <Image Include="images\banner_info_3.png" />
-    <Image Include="images\banner_info_4.png" />
-    <Image Include="images\banner_info_5.png" />
-    <Image Include="images\banner_info_6.png" />
-    <Image Include="images\banner_info_7.png" />
-    <Image Include="images\banner_top_1.png" />
-    <Image Include="images\banner_top_2.png" />
-    <Image Include="images\banner_top_3.png" />
-    <Image Include="images\banner_top_4.png" />
-    <Image Include="images\banner_top_5.png" />
-    <Image Include="images\banner_top_6.png" />
-    <Image Include="images\banner_top_7.png" />
-    <Image Include="images\CTF.png" />
-    <Image Include="images\Gametypes.png" />
-    <Image Include="images\Github.png" />
-    <Image Include="images\GithubUpdate.png" />
-    <Image Include="images\King.png" />
-    <Image Include="images\Oddball.png" />
-    <Image Include="images\Race.png" />
-    <Image Include="images\Slayer.png" />
-    <Image Include="images\SuccessIcon.png" />
-    <Image Include="images\UpdateIcon.png" />
+    <Image Include="Images\BannerBottom1.png" />
+    <Image Include="Images\BannerBottom10.png" />
+    <Image Include="Images\BannerBottom2.png" />
+    <Image Include="Images\BannerBottom3.png" />
+    <Image Include="Images\BannerBottom4.png" />
+    <Image Include="Images\BannerBottom5.png" />
+    <Image Include="Images\BannerBottom6.png" />
+    <Image Include="Images\BannerBottom7.png" />
+    <Image Include="Images\BannerInfo1.png" />
+    <Image Include="Images\BannerInfo2.png" />
+    <Image Include="Images\BannerInfo3.png" />
+    <Image Include="Images\BannerInfo4.png" />
+    <Image Include="Images\BannerInfo5.png" />
+    <Image Include="Images\BannerInfo6.png" />
+    <Image Include="Images\BannerInfo7.png" />
+    <Image Include="Images\BannerTop1.png" />
+    <Image Include="Images\BannerTop2.png" />
+    <Image Include="Images\BannerTop3.png" />
+    <Image Include="Images\BannerTop4.png" />
+    <Image Include="Images\BannerTop5.png" />
+    <Image Include="Images\BannerTop6.png" />
+    <Image Include="Images\BannerTop7.png" />
+    <Image Include="Images\CTF.png" />
+    <Image Include="Images\Gametypes.png" />
+    <Image Include="Images\Github.png" />
+    <Image Include="Images\GithubUpdate.png" />
+    <Image Include="Images\King.png" />
+    <Image Include="Images\Oddball.png" />
+    <Image Include="Images\Race.png" />
+    <Image Include="Images\Slayer.png" />
+    <Image Include="Images\SuccessIcon.png" />
+    <Image Include="Images\UpdateIcon.png" />
   </ItemGroup>
   <ItemGroup>
-    <_EmbedManagedResourceFile Include="details\details_0.html" />
-    <_EmbedManagedResourceFile Include="details\details_1.html" />
-    <_EmbedManagedResourceFile Include="details\details_10.html" />
-    <_EmbedManagedResourceFile Include="details\details_11.html" />
-    <_EmbedManagedResourceFile Include="details\details_12.html" />
-    <_EmbedManagedResourceFile Include="details\details_13.html" />
-    <_EmbedManagedResourceFile Include="details\details_14.html" />
-    <_EmbedManagedResourceFile Include="details\details_15.html" />
-    <_EmbedManagedResourceFile Include="details\details_16.html" />
-    <_EmbedManagedResourceFile Include="details\details_17.html" />
-    <_EmbedManagedResourceFile Include="details\details_18.html" />
-    <_EmbedManagedResourceFile Include="details\details_19.html" />
-    <_EmbedManagedResourceFile Include="details\details_2.html" />
-    <_EmbedManagedResourceFile Include="details\details_20.html" />
-    <_EmbedManagedResourceFile Include="details\details_21.html" />
-    <_EmbedManagedResourceFile Include="details\details_22.html" />
-    <_EmbedManagedResourceFile Include="details\details_23.html" />
-    <_EmbedManagedResourceFile Include="details\details_24.html" />
-    <_EmbedManagedResourceFile Include="details\details_25.html" />
-    <_EmbedManagedResourceFile Include="details\details_26.html" />
-    <_EmbedManagedResourceFile Include="details\details_27.html" />
-    <_EmbedManagedResourceFile Include="details\details_28.html" />
-    <_EmbedManagedResourceFile Include="details\details_29.html" />
-    <_EmbedManagedResourceFile Include="details\details_3.html" />
-    <_EmbedManagedResourceFile Include="details\details_30.html" />
-    <_EmbedManagedResourceFile Include="details\details_31.html" />
-    <_EmbedManagedResourceFile Include="details\details_32.html" />
-    <_EmbedManagedResourceFile Include="details\details_33.html" />
-    <_EmbedManagedResourceFile Include="details\details_34.html" />
-    <_EmbedManagedResourceFile Include="details\details_35.html" />
-    <_EmbedManagedResourceFile Include="details\details_36.html" />
-    <_EmbedManagedResourceFile Include="details\details_37.html" />
-    <_EmbedManagedResourceFile Include="details\details_38.html" />
-    <_EmbedManagedResourceFile Include="details\details_39.html" />
-    <_EmbedManagedResourceFile Include="details\details_4.html" />
-    <_EmbedManagedResourceFile Include="details\details_40.html" />
-    <_EmbedManagedResourceFile Include="details\details_41.html" />
-    <_EmbedManagedResourceFile Include="details\details_42.html" />
-    <_EmbedManagedResourceFile Include="details\details_5.html" />
-    <_EmbedManagedResourceFile Include="details\details_6.html" />
-    <_EmbedManagedResourceFile Include="details\details_7.html" />
-    <_EmbedManagedResourceFile Include="details\details_8.html" />
-    <_EmbedManagedResourceFile Include="details\details_9.html" />
-    <_EmbedManagedResourceFile Include="details\details__.html" />
+    <_EmbedManagedResourceFile Include="Details\Style.css" />
+    <_EmbedManagedResourceFile Include="Details\BarLeft.png" />
+    <_EmbedManagedResourceFile Include="Details\BarRight.png" />
+    <_EmbedManagedResourceFile Include="Details\Name.html" />
+    <_EmbedManagedResourceFile Include="Details\Game mode.html" />
+    <_EmbedManagedResourceFile Include="Details\Auto team balance.html" />
+    <_EmbedManagedResourceFile Include="Details\Friendly fire.html" />
+    <_EmbedManagedResourceFile Include="Details\Friendly fire penalty.html" />
+    <_EmbedManagedResourceFile Include="Details\Number of lives.html" />
+    <_EmbedManagedResourceFile Include="Details\Respawn time.html" />
+    <_EmbedManagedResourceFile Include="Details\Respawn time growth.html" />
+    <_EmbedManagedResourceFile Include="Details\Suicide penalty.html" />
+    <_EmbedManagedResourceFile Include="Details\Health.html" />
+    <_EmbedManagedResourceFile Include="Details\Shields.html" />
+    <_EmbedManagedResourceFile Include="Details\Odd man out.html" />
+    <_EmbedManagedResourceFile Include="Details\Score limit.html" />
+    <_EmbedManagedResourceFile Include="Details\Invisible players.html" />
+    <_EmbedManagedResourceFile Include="Details\Weapon set.html" />
+    <_EmbedManagedResourceFile Include="Details\Starting equipment.html" />
+    <_EmbedManagedResourceFile Include="Details\Infinite grenades.html" />
+    <_EmbedManagedResourceFile Include="Details\Vehicle respawn time.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 vehicle set.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 Warthogs.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 Ghosts.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 Scorpions.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 Rocket Warthogs.html" />
+    <_EmbedManagedResourceFile Include="Details\Time limit.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 Banshees.html" />
+    <_EmbedManagedResourceFile Include="Details\Team0 Gun Turrets.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 vehicle set.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 Warthogs.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 Ghosts.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 Scorpions.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 Rocket Warthogs.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 Banshees.html" />
+    <_EmbedManagedResourceFile Include="Details\Team1 Gun Turrets.html" />
+    <_EmbedManagedResourceFile Include="Details\Objectives indicator.html" />
+    <_EmbedManagedResourceFile Include="Details\Modifier 1.html" />
+    <_EmbedManagedResourceFile Include="Details\Enable motion tracker.html" />
+    <_EmbedManagedResourceFile Include="Details\All players on motion tracker.html" />
+    <_EmbedManagedResourceFile Include="Details\Friendly indicators on screen.html" />
+    <_EmbedManagedResourceFile Include="Details\Trait with ball.html" />
+    <_EmbedManagedResourceFile Include="Details\Trait without ball.html" />
+    <_EmbedManagedResourceFile Include="Details\Ball type.html" />
+    <_EmbedManagedResourceFile Include="Details\Ball spawn count.html" />
+    <_EmbedManagedResourceFile Include="Details\Modifier 2.html" />
+    <_EmbedManagedResourceFile Include="Details\Modifier 3.html" />
+    <_EmbedManagedResourceFile Include="Details\Modifier 4.html" />
+    <_EmbedManagedResourceFile Include="Details\Modifier 5.html" />
+    <_EmbedManagedResourceFile Include="Details\Team play.html" />
+    <_EmbedManagedResourceFile Include="Details\Advanced view.html" />
   </ItemGroup>
   <ItemGroup>
     <Font Include="Interstate-Bold.ttf" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="images\banner_bottom_60png" />
+    <None Include="Images\banner_bottom_60png" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

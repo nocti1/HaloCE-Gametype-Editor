@@ -1,6 +1,5 @@
 #include "SettingsStore.h"
-
-#include <iostream>
+#include "Functions.h"
 
 using namespace System;
 using namespace Microsoft::Win32;
@@ -18,7 +17,7 @@ void SettingsStore::EnsureCreated() {
         if (key == nullptr) {
             key = Registry::CurrentUser->CreateSubKey(RegistryPath());
             if (key == nullptr) {
-                std::cerr << "Error creating configuration registry key." << std::endl;
+                DebugLog::Error("Settings") << "Unable to create the registry key HKCU\\" << Utf8(RegistryPath()) << ". Settings will not be saved.";
                 return;
             }
 
@@ -37,7 +36,7 @@ void SettingsStore::EnsureCreated() {
             key->SetValue("InformationURL", "https://github.com/nocti1/HaloCE-Gametype-Editor", RegistryValueKind::String);
             key->Close();
 
-            std::cout << "Successfully saved user configuration to registry." << std::endl;
+            DebugLog::Info("Settings") << "First run: created the registry key HKCU\\" << Utf8(RegistryPath()) << " with the default settings.";
             return;
         }
 
@@ -70,7 +69,7 @@ void SettingsStore::EnsureCreated() {
         key->Close();
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while creating configuration registry key." << std::endl;
+        DebugLog::Error("Settings") << "Unable to create or complete the registry key HKCU\\" << Utf8(RegistryPath()) << ": " << Utf8(ex->Message);
     }
 }
 
@@ -89,7 +88,7 @@ void SettingsStore::UpdateLastRun() {
         }
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while updating LastRun in the registry." << std::endl;
+        DebugLog::Error("Settings") << "Unable to save LastRun to the registry: " << Utf8(ex->Message);
     }
 }
 
@@ -107,10 +106,12 @@ int SettingsStore::GetInt(String^ name, int defaultValue) {
         if (value != nullptr && value->GetType() == Int32::typeid)
             return safe_cast<int>(value);
 
+        DebugLog::Warning("Settings") << Utf8(name) << " is " << (value == nullptr ? "missing from the registry" : "not a number in the registry")
+                                      << "; using the default, " << defaultValue << ".";
         return defaultValue;
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while reading a setting from the registry." << std::endl;
+        DebugLog::Error("Settings") << "Unable to read " << Utf8(name) << " from the registry (using the default, " << defaultValue << "): " << Utf8(ex->Message);
         return defaultValue;
     }
 }
@@ -123,10 +124,14 @@ void SettingsStore::SetInt(String^ name, int value) {
         if (key != nullptr) {
             key->SetValue(name, value, RegistryValueKind::DWord);
             key->Close();
+            DebugLog::Debug("Settings") << "Saved " << Utf8(name) << " = " << value << " to the registry.";
+        }
+        else {
+            DebugLog::Error("Settings") << "Unable to save " << Utf8(name) << " = " << value << ": the registry key could not be opened.";
         }
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while writing a setting to the registry." << std::endl;
+        DebugLog::Error("Settings") << "Unable to save " << Utf8(name) << " = " << value << " to the registry: " << Utf8(ex->Message);
     }
 }
 
@@ -147,7 +152,7 @@ String^ SettingsStore::GetString(String^ name, String^ defaultValue) {
         return defaultValue;
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while reading a setting from the registry." << std::endl;
+        DebugLog::Error("Settings") << "Unable to read " << Utf8(name) << " from the registry (using the default): " << Utf8(ex->Message);
         return defaultValue;
     }
 }
@@ -160,10 +165,14 @@ void SettingsStore::SetString(String^ name, String^ value) {
         if (key != nullptr) {
             key->SetValue(name, value, RegistryValueKind::String);
             key->Close();
+            DebugLog::Debug("Settings") << "Saved " << Utf8(name) << " = \"" << Utf8(value) << "\" to the registry.";
+        }
+        else {
+            DebugLog::Error("Settings") << "Unable to save " << Utf8(name) << ": the registry key could not be opened.";
         }
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while writing a setting to the registry." << std::endl;
+        DebugLog::Error("Settings") << "Unable to save " << Utf8(name) << " to the registry: " << Utf8(ex->Message);
     }
 }
 
@@ -172,8 +181,10 @@ int SettingsStore::IncrementInt(String^ name) {
         EnsureCreated();
 
         RegistryKey^ key = Registry::CurrentUser->OpenSubKey(RegistryPath(), true);
-        if (key == nullptr)
+        if (key == nullptr) {
+            DebugLog::Error("Settings") << "Unable to add one to " << Utf8(name) << ": the registry key could not be opened.";
             return 1;
+        }
 
         Object^ value = key->GetValue(name);
         int current = 0;
@@ -183,10 +194,11 @@ int SettingsStore::IncrementInt(String^ name) {
         int next = current + 1;
         key->SetValue(name, next, RegistryValueKind::DWord);
         key->Close();
+        DebugLog::Debug("Settings") << "Incremented " << Utf8(name) << " to " << next << " in the registry.";
         return next;
     }
     catch (Exception^ ex) {
-        std::cerr << "Exception while incrementing a setting in the registry." << std::endl;
+        DebugLog::Error("Settings") << "Unable to add one to " << Utf8(name) << " in the registry: " << Utf8(ex->Message);
         return 0;
     }
 }

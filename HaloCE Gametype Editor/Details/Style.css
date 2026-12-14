@@ -1,0 +1,45 @@
+@charset "utf-8";
+/* The editor's details box is an old Internet Explorer engine that cannot load a
+   .ttf from a style sheet, so the editor loads Interstate-Bold itself before the
+   page is shown. This rule is for other browsers. */
+@font-face {
+    font-family: Interstate-Bold;
+    src: url("Interstate-Bold.ttf") format("truetype");
+    font-weight: normal;
+    font-style: normal;
+}
+body {
+	font-family: Interstate-Bold;
+	margin: 0;
+	padding: 0;
+	background-color: #fff;
+	color: #000;
+}
+#container {
+	width: 639px;
+	padding: 0;
+	margin: 10px;
+	position: absolute;
+	top: -8px;
+	background-image: url("BarRight.png");
+	background-repeat: no-repeat;
+	background-position: right 2px;
+}
+h1 {
+	font-weight: normal;
+	font-size: 24px;
+	text-transform: uppercase;
+	color: #51a9ff;
+	margin: 0;
+	padding: 2px 30px;
+	background-image: url("BarLeft.png");
+	background-repeat: no-repeat;
+	background-position: left;
+}
+p {
+	padding: 0;
+	margin: 0;
+	font-size: 15px;
+	font-weight: normal;
+	line-height: 22px;
+}

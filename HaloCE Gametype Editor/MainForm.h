@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "Resource.h"
 #include "ResourceBase64.h"
 #include "Structs.h"
@@ -36,6 +36,7 @@ namespace HaloCEGametypeEditor {
             timer_browser = gcnew Timer();
             timer_browser->Interval = 55;
             timer_browser->Tick += gcnew EventHandler(this, &MainForm::timer_browser_tick);
+            LogStartupInformation();
             try {
                 SettingsStore::BeginSession();
 
@@ -72,16 +73,12 @@ namespace HaloCEGametypeEditor {
                 }
                 combo_theme->SelectedIndex = iUserTheme;
 
-                std::cout << "Successfully read user configuration from registry." << std::endl;
-                std::cout << "UserTheme: " << iUserTheme << std::endl;
-                std::cout << "ShowDebugConsoleValue: " << bDebug << std::endl;
-                std::cout << "BackupSettingValue: " << iBackupIndex << std::endl;
-                std::cout << "ZeroExtraBytesValue: " << bZeroExtraBytes << std::endl;
-                std::cout << "UpdateNotifyValue: " << bUpdateNotify << std::endl;
-                std::cout << "UpdateNotifyCountValue: " << iUpdateNotifyCount << std::endl;
+                DebugLog::Info("Settings") << "Settings in use: UserTheme = " << iUserTheme << ", ShowDebugConsole = " << (bDebug ? 1 : 0)
+                                           << ", BackupSetting = " << iBackupIndex << ", ZeroExtraBytes = " << (bZeroExtraBytes ? 1 : 0)
+                                           << ", UpdateNotify = " << (bUpdateNotify ? 1 : 0) << ", UpdateNotifyCount = " << iUpdateNotifyCount;
             }
             catch (Exception^ ex) {
-                std::cerr << "Exception while reading user configuration from registry." << std::endl;
+                DebugLog::Error("Settings") << "Unable to load the settings; the defaults are used for the rest: " << Utf8(ex->Message);
             }
 		}
 
@@ -97,7 +94,7 @@ namespace HaloCEGametypeEditor {
 			}
 		}
 
-    private: HANDLE consoleHandle = GetStdHandle(STD_OUTPUT_HANDLE);
+    private: int iPropertyLogCount = 0; // property updates written to the debug console so far (see LogPropertyUpdate)
     private: Timer^ timer_caret;
     private: Timer^ timer_updatecheck;
     private: Timer^ timer_browser;
@@ -154,14 +151,31 @@ private: System::Windows::Forms::Label^ label_project;
 
 
     private: int iBackupIndex = 1;
+    private: int iGametypeGame = 0;  // the game the gametype being edited is saved for (0 = Halo Custom Edition, 1 = Halo: Combat Evolved)
+    private: bool bUpdatingGame = false; // true while the code itself is changing the Game dropdown
+    // Created in CreateGameControls, not by the designer.
+    private: System::Windows::Forms::Label^ label_gametypegame;
+    private: System::Windows::Forms::ComboBox^ combo_gametypegame;
     private: bool bZeroExtraBytes = true; // registry: ZeroExtraBytes (0/1), on by default
 
 private: void ShowConsole();
 private: void HideConsole();
+private: void LogStartupInformation();
+private: void LogPropertyUpdate(const std::string& sName, System::String^ SOld, System::String^ SNew, const std::string& sMeaning, int iLogCountBefore);
 
 private: System::Void SetName(System::String^ SName);
 private: System::Void SetInt(int iIndex, int iInt);
 private: System::Void SetFloat(int iIndex, std::string sFloat);
+
+// Values typed into the dropdowns on the Normal tab (see CommitTypedValue).
+private: System::Windows::Forms::ComboBox^ comboTyped = nullptr; // the box the user has typed in and not yet left
+private: bool IsTypedValueBox(System::Windows::Forms::ComboBox^ combo);
+private: System::Void ClearStaleSelection(System::Windows::Forms::ComboBox^ combo, System::String^ SText);
+private: System::Void WireTypedValueBoxes();
+private: System::Void CommitTypedValue(System::Windows::Forms::ComboBox^ combo);
+private: System::Void combo_typed_textupdate(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_typed_leave(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_typed_keydown(System::Object^ sender, System::Windows::Forms::KeyEventArgs^ e);
 
     private: System::Windows::Forms::Label^ label_info;
     private: System::Windows::Forms::ListView^ list_properties;
@@ -287,6 +301,19 @@ private: System::Windows::Forms::CheckBox^ check_gtmod3;
 private: System::Windows::Forms::CheckBox^ check_gtmod2;
 private: System::Windows::Forms::ComboBox^ combo_gtmod5;
 private: System::Windows::Forms::Label^ label_gtmod5;
+    // Created in CreateGameOptionControls, not by the designer.
+    private: System::Windows::Forms::Label^ label_gtmod1;
+    private: System::Windows::Forms::ComboBox^ combo_gtmod1;
+    private: System::Windows::Forms::Label^ label_traitwithball;
+    private: System::Windows::Forms::ComboBox^ combo_traitwithball;
+    private: System::Windows::Forms::Label^ label_traitwithoutball;
+    private: System::Windows::Forms::ComboBox^ combo_traitwithoutball;
+    private: System::Windows::Forms::Label^ label_oddballtype;
+    private: System::Windows::Forms::ComboBox^ combo_oddballtype;
+    private: System::Windows::Forms::Label^ label_ballcount;
+    private: System::Windows::Forms::ComboBox^ combo_ballcount;
+    // Rows of the Advanced list in their original (designer) order. See PropertyRow.
+    private: cli::array<System::Windows::Forms::ListViewItem^>^ propertyRows;
 private: System::Windows::Forms::ComboBox^ combo_timelimit;
 private: System::Windows::Forms::ComboBox^ combo_scorelimit;
 private: System::Windows::Forms::ComboBox^ combo_friendlyfirepenalty;
@@ -444,183 +471,199 @@ private: System::ComponentModel::IContainer^ components;
 		void InitializeComponent(void)
 		{
             System::ComponentModel::ComponentResourceManager^ resources = (gcnew System::ComponentModel::ComponentResourceManager(MainForm::typeid));
-            System::Windows::Forms::ListViewGroup^ listViewGroup1 = (gcnew System::Windows::Forms::ListViewGroup(L"Game options", System::Windows::Forms::HorizontalAlignment::Left));
-            System::Windows::Forms::ListViewGroup^ listViewGroup2 = (gcnew System::Windows::Forms::ListViewGroup(L"Teamplay options", System::Windows::Forms::HorizontalAlignment::Left));
-            System::Windows::Forms::ListViewGroup^ listViewGroup3 = (gcnew System::Windows::Forms::ListViewGroup(L"Player options", System::Windows::Forms::HorizontalAlignment::Left));
-            System::Windows::Forms::ListViewGroup^ listViewGroup4 = (gcnew System::Windows::Forms::ListViewGroup(L"Item options", System::Windows::Forms::HorizontalAlignment::Left));
-            System::Windows::Forms::ListViewGroup^ listViewGroup5 = (gcnew System::Windows::Forms::ListViewGroup(L"Vehicle options", System::Windows::Forms::HorizontalAlignment::Left));
-            System::Windows::Forms::ListViewGroup^ listViewGroup6 = (gcnew System::Windows::Forms::ListViewGroup(L"Indicator options", System::Windows::Forms::HorizontalAlignment::Left));
-            System::Windows::Forms::ListViewItem^ listViewItem1 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewGroup^ listViewGroup13 = (gcnew System::Windows::Forms::ListViewGroup(L"Game options", System::Windows::Forms::HorizontalAlignment::Left));
+            System::Windows::Forms::ListViewGroup^ listViewGroup14 = (gcnew System::Windows::Forms::ListViewGroup(L"Teamplay options", System::Windows::Forms::HorizontalAlignment::Left));
+            System::Windows::Forms::ListViewGroup^ listViewGroup15 = (gcnew System::Windows::Forms::ListViewGroup(L"Player options", System::Windows::Forms::HorizontalAlignment::Left));
+            System::Windows::Forms::ListViewGroup^ listViewGroup16 = (gcnew System::Windows::Forms::ListViewGroup(L"Item options", System::Windows::Forms::HorizontalAlignment::Left));
+            System::Windows::Forms::ListViewGroup^ listViewGroup17 = (gcnew System::Windows::Forms::ListViewGroup(L"Vehicle options", System::Windows::Forms::HorizontalAlignment::Left));
+            System::Windows::Forms::ListViewGroup^ listViewGroup18 = (gcnew System::Windows::Forms::ListViewGroup(L"Indicator options", System::Windows::Forms::HorizontalAlignment::Left));
+            System::Windows::Forms::ListViewItem^ listViewItem95 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Name",
-                    L"New001", L"String (23 characters)", L"The name of the current gametype"
+                    L"New001", L"String (23 chars)", L"The name of the current gametype"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem2 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem96 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Game mode",
-                    L"", L"Integer (0-5)", L"Game mode index"
+                    L"", L"Integer (1-5)", L"Game mode index"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem3 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem97 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Score limit",
-                    L"", L"Integer (0-65536)", L"Score limit"
+                    L"", L"Integer (32-bit)", L"Score limit"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem4 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem98 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Time limit",
-                    L"", L"Integer (0-65536)", L"Time limit in ticks (30 per second)"
+                    L"", L"Integer (32-bit)", L"Time limit in ticks (30 per second)"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem5 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem99 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Modifier 1",
-                    L"", L"Integer (0/1)", L"Game mode modifier 1"
+                    L"", L"Integer (0-255)", L"Game mode modifier 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem6 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem100 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Modifier 2",
-                    L"", L"Integer (0/1)", L"Game mode modifier 2"
+                    L"", L"Integer (0-255)", L"Game mode modifier 2"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem7 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem101 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Modifier 3",
-                    L"", L"Integer (0/1)", L"Game mode modifier 3"
+                    L"", L"Integer (0-255)", L"Game mode modifier 3"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem8 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem102 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Modifier 4",
-                    L"", L"Integer (0/1)", L"Game mode modifier 4"
+                    L"", L"Integer (0-255)", L"Game mode modifier 4"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem9 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem103 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Modifier 5",
-                    L"", L"Integer (0-65536)", L"Game mode modifier 5"
+                    L"", L"Integer (32-bit)", L"Game mode modifier 5"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem10 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem104 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team play",
                     L"", L"Integer (0/1)", L"Team play"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem11 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem105 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Auto team balance",
                     L"", L"Integer (0/1)", L"Automatically keep teams balanced"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem12 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem106 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Friendly fire",
                     L"", L"Integer (0-3)", L"Friendly fire"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem13 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem107 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Friendly fire penalty",
-                    L"", L"Integer (0-65536)", L"Friendly fire in ticks (30 per second)"
+                    L"", L"Integer (32-bit)", L"Friendly fire in ticks (30 per second)"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem14 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem108 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Number of lives",
-                    L"", L"Integer (0-65536)", L"Number of lives for each player"
+                    L"", L"Integer (32-bit)", L"Number of lives for each player"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem15 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem109 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Respawn time",
-                    L"", L"Integer (0-65536)", L"Respawn time in ticks (30 per second)"
+                    L"", L"Integer (32-bit)", L"Respawn time in ticks (30 per second)"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem16 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem110 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Respawn time growth",
-                    L"", L"Integer (0-65536)", L"Respawn time growth in ticks (30 per second)"
+                    L"", L"Integer (32-bit)", L"Respawn time growth in ticks (30 per second)"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem17 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem111 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Suicide penalty",
-                    L"", L"Integer (0-65536)", L"Time penalty in ticks (30 per second) when a player suicides"
+                    L"", L"Integer (32-bit)", L"Time penalty in ticks (30 per second) for suiciding"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem18 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem112 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Health",
                     L"", L"Float (0.0-10.0)", L"Health modifier for each player"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem19 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem113 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Shields",
                     L"", L"Integer (0/1)", L"Shields"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem20 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem114 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Odd man out",
                     L"", L"Integer (0/1)", L"Odd man out"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem21 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem115 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Invisible players",
                     L"", L"Integer (0/1)", L"Players are invisible"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem22 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem116 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Weapon set",
                     L"", L"Integer (0-12)", L"Weapon set"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem23 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem117 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Starting equipment",
                     L"", L"Integer (0/1)", L"Custom starting equipment"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem24 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem118 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Infinite grenades",
                     L"", L"Integer (0/1)", L"Infinite grenades"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem25 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem119 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Vehicle respawn time",
-                    L"", L"Integer (0-65536)", L"Vehicle respawn time in ticks (30 per second)"
+                    L"", L"Integer (32-bit)", L"Vehicle respawn time in ticks (30 per second)"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem26 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem120 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 vehicle set",
                     L"", L"Integer (0-8)", L"Vehicle set for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem27 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem121 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 Warthogs",
                     L"", L"Integer (0-4)", L"How many Warthogs to spawn for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem28 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem122 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 Ghosts",
                     L"", L"Integer (0-4)", L"How many Ghosts to spawn for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem29 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem123 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 Scorpions",
                     L"", L"Integer (0-4)", L"How many Scorpions to spawn for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem30 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem124 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 Rocket Warthogs",
                     L"", L"Integer (0-4)", L"How many Rocket Hogs to spawn for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem31 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem125 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 Banshees",
                     L"", L"Integer (0-4)", L"How many Banshees to spawn for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem32 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem126 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team0 Gun Turrets",
                     L"", L"Integer (0-4)", L"How many Gun Turrets to spawn for team 0"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem33 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
-                L"Team1 vehicle set ",
+            System::Windows::Forms::ListViewItem^ listViewItem127 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+                L"Team1 vehicle set",
                     L"", L"Integer (0-8)", L"Vehicle set for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem34 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem128 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team1 Warthogs",
                     L"", L"Integer (0-4)", L"How many Warthogs to spawn for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem35 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem129 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team1 Ghosts",
                     L"", L"Integer (0-4)", L"How many Ghosts to spawn for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem36 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem130 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team1 Scorpions",
                     L"", L"Integer (0-4)", L"How many Scorpions to spawn for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem37 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem131 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team1 Rocket Warthogs",
                     L"", L"Integer (0-4)", L"How many Rocket Hogs to spawn for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem38 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem132 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team1 Banshees",
                     L"", L"Integer (0-4)", L"How many Banshees to spawn for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem39 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem133 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Team1 Gun Turrets",
                     L"", L"Integer (0-4)", L"How many Gun Turrets to spawn for team 1"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem40 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem134 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Objectives indicator",
                     L"", L"Integer (0-2)", L"Objectives indicator"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem41 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem135 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Enable motion tracker",
                     L"", L"Integer (0/1)", L"Enable motion tracker"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem42 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem136 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"All players on motion tracker",
                     L"", L"Integer (0/1)", L"All players on motion tracker"
             }, -1));
-            System::Windows::Forms::ListViewItem^ listViewItem43 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+            System::Windows::Forms::ListViewItem^ listViewItem137 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
                 L"Friendly indicators on screen",
                     L"", L"Integer (0/1)", L"Friendly indicators on screen"
+            }, -1));
+            System::Windows::Forms::ListViewItem^ listViewItem138 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+                L"Trait with ball",
+                    L"", L"Integer (0-3)", L"Oddball: Trait of the player holding the ball"
+            }, -1));
+            System::Windows::Forms::ListViewItem^ listViewItem139 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+                L"Trait without ball",
+                    L"", L"Integer (0-3)", L"Oddball: Trait of players without the ball"
+            }, -1));
+            System::Windows::Forms::ListViewItem^ listViewItem140 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+                L"Ball type",
+                    L"", L"Integer (0-2)", L"Oddball: Game variant"
+            }, -1));
+            System::Windows::Forms::ListViewItem^ listViewItem141 = (gcnew System::Windows::Forms::ListViewItem(gcnew cli::array< System::String^  >(4) {
+                L"Ball spawn count",
+                    L"", L"Integer (1-16)", L"Oddball: Number of balls spawned"
             }, -1));
             this->button_close = (gcnew System::Windows::Forms::Button());
             this->label_mode = (gcnew System::Windows::Forms::Label());
@@ -769,7 +812,7 @@ private: System::ComponentModel::IContainer^ components;
             // 
             // button_close
             // 
-            this->button_close->Location = System::Drawing::Point(656, 673);
+            this->button_close->Location = System::Drawing::Point(656, 725);
             this->button_close->Name = L"button_close";
             this->button_close->Size = System::Drawing::Size(75, 23);
             this->button_close->TabIndex = 0;
@@ -824,7 +867,7 @@ private: System::ComponentModel::IContainer^ components;
             // check_oddmanout
             // 
             this->check_oddmanout->AutoSize = true;
-            this->check_oddmanout->Location = System::Drawing::Point(137, 135);
+            this->check_oddmanout->Location = System::Drawing::Point(137, 115);
             this->check_oddmanout->Name = L"check_oddmanout";
             this->check_oddmanout->Size = System::Drawing::Size(87, 17);
             this->check_oddmanout->TabIndex = 8;
@@ -871,7 +914,7 @@ private: System::ComponentModel::IContainer^ components;
             this->group_player->Controls->Add(this->label_lives);
             this->group_player->Location = System::Drawing::Point(290, 79);
             this->group_player->Name = L"group_player";
-            this->group_player->Size = System::Drawing::Size(259, 183);
+            this->group_player->Size = System::Drawing::Size(259, 235);
             this->group_player->TabIndex = 13;
             this->group_player->TabStop = false;
             this->group_player->Text = L"Player options";
@@ -937,7 +980,7 @@ private: System::ComponentModel::IContainer^ components;
             // check_invisible
             // 
             this->check_invisible->AutoSize = true;
-            this->check_invisible->Location = System::Drawing::Point(137, 155);
+            this->check_invisible->Location = System::Drawing::Point(137, 139);
             this->check_invisible->Name = L"check_invisible";
             this->check_invisible->Size = System::Drawing::Size(100, 17);
             this->check_invisible->TabIndex = 21;
@@ -966,7 +1009,7 @@ private: System::ComponentModel::IContainer^ components;
             // check_shields
             // 
             this->check_shields->AutoSize = true;
-            this->check_shields->Location = System::Drawing::Point(137, 115);
+            this->check_shields->Location = System::Drawing::Point(12, 156);
             this->check_shields->Name = L"check_shields";
             this->check_shields->Size = System::Drawing::Size(60, 17);
             this->check_shields->TabIndex = 14;
@@ -1025,7 +1068,7 @@ private: System::ComponentModel::IContainer^ components;
             this->group_item->Controls->Add(this->check_infgrenades);
             this->group_item->Location = System::Drawing::Point(564, 79);
             this->group_item->Name = L"group_item";
-            this->group_item->Size = System::Drawing::Size(134, 183);
+            this->group_item->Size = System::Drawing::Size(134, 235);
             this->group_item->TabIndex = 14;
             this->group_item->TabStop = false;
             this->group_item->Text = L"Item options";
@@ -1103,7 +1146,7 @@ private: System::ComponentModel::IContainer^ components;
             this->group_game->Controls->Add(this->check_teamplay);
             this->group_game->Location = System::Drawing::Point(12, 79);
             this->group_game->Name = L"group_game";
-            this->group_game->Size = System::Drawing::Size(263, 183);
+            this->group_game->Size = System::Drawing::Size(263, 235);
             this->group_game->TabIndex = 15;
             this->group_game->TabStop = false;
             this->group_game->Text = L"Game options";
@@ -1215,7 +1258,7 @@ private: System::ComponentModel::IContainer^ components;
             this->group_indicator->Controls->Add(this->label_radar);
             this->group_indicator->Controls->Add(this->combo_objectives);
             this->group_indicator->Controls->Add(this->label_objectives);
-            this->group_indicator->Location = System::Drawing::Point(379, 470);
+            this->group_indicator->Location = System::Drawing::Point(379, 522);
             this->group_indicator->Name = L"group_indicator";
             this->group_indicator->Size = System::Drawing::Size(170, 137);
             this->group_indicator->TabIndex = 16;
@@ -1282,7 +1325,7 @@ private: System::ComponentModel::IContainer^ components;
             this->group_teamplay->Controls->Add(this->combo_friendlyfirepenalty);
             this->group_teamplay->Controls->Add(this->label_friendlyfirepenalty);
             this->group_teamplay->Controls->Add(this->check_teambalance);
-            this->group_teamplay->Location = System::Drawing::Point(564, 470);
+            this->group_teamplay->Location = System::Drawing::Point(564, 522);
             this->group_teamplay->Name = L"group_teamplay";
             this->group_teamplay->Size = System::Drawing::Size(134, 137);
             this->group_teamplay->TabIndex = 17;
@@ -1358,7 +1401,7 @@ private: System::ComponentModel::IContainer^ components;
             this->tab_main->Padding = System::Drawing::Point(0, 0);
             this->tab_main->SelectedIndex = 0;
             this->tab_main->ShowToolTips = true;
-            this->tab_main->Size = System::Drawing::Size(720, 651);
+            this->tab_main->Size = System::Drawing::Size(720, 703);
             this->tab_main->SizeMode = System::Windows::Forms::TabSizeMode::Fixed;
             this->tab_main->TabIndex = 18;
             this->tab_main->SelectedIndexChanged += gcnew System::EventHandler(this, &MainForm::tab_main_indexchanged);
@@ -1376,7 +1419,7 @@ private: System::ComponentModel::IContainer^ components;
             this->Normal->Location = System::Drawing::Point(4, 28);
             this->Normal->Name = L"Normal";
             this->Normal->Padding = System::Windows::Forms::Padding(8);
-            this->Normal->Size = System::Drawing::Size(712, 619);
+            this->Normal->Size = System::Drawing::Size(712, 671);
             this->Normal->TabIndex = 0;
             this->Normal->Text = L"Normal";
             this->Normal->ToolTipText = L"Edit gametypes with an interface that mimics the original game";
@@ -1385,7 +1428,7 @@ private: System::ComponentModel::IContainer^ components;
             // 
             this->banner->BackgroundImage = (cli::safe_cast<System::Drawing::Image^>(resources->GetObject(L"banner.BackgroundImage")));
             this->banner->Image = (cli::safe_cast<System::Drawing::Image^>(resources->GetObject(L"banner.Image")));
-            this->banner->Location = System::Drawing::Point(12, 476);
+            this->banner->Location = System::Drawing::Point(12, 528);
             this->banner->Name = L"banner";
             this->banner->Size = System::Drawing::Size(352, 130);
             this->banner->SizeMode = System::Windows::Forms::PictureBoxSizeMode::CenterImage;
@@ -1398,7 +1441,7 @@ private: System::ComponentModel::IContainer^ components;
             this->groupBox1->Controls->Add(this->group_redteam);
             this->groupBox1->Controls->Add(this->combo_vehiclerespawntime);
             this->groupBox1->Controls->Add(this->label_vehiclerespawntime);
-            this->groupBox1->Location = System::Drawing::Point(12, 270);
+            this->groupBox1->Location = System::Drawing::Point(12, 322);
             this->groupBox1->Name = L"groupBox1";
             this->groupBox1->Size = System::Drawing::Size(686, 192);
             this->groupBox1->TabIndex = 18;
@@ -1808,7 +1851,7 @@ private: System::ComponentModel::IContainer^ components;
             this->Advanced->Location = System::Drawing::Point(4, 28);
             this->Advanced->Name = L"Advanced";
             this->Advanced->Padding = System::Windows::Forms::Padding(3);
-            this->Advanced->Size = System::Drawing::Size(712, 619);
+            this->Advanced->Size = System::Drawing::Size(712, 671);
             this->Advanced->TabIndex = 1;
             this->Advanced->Text = L"Advanced";
             this->Advanced->ToolTipText = L"Edit gametypes with a custom advanced interface";
@@ -1817,9 +1860,9 @@ private: System::ComponentModel::IContainer^ components;
             // 
             this->group_details->BackColor = System::Drawing::Color::Transparent;
             this->group_details->Controls->Add(this->browser_details);
-            this->group_details->Location = System::Drawing::Point(12, 423);
+            this->group_details->Location = System::Drawing::Point(12, 475);
             this->group_details->Name = L"group_details";
-            this->group_details->Size = System::Drawing::Size(686, 183);
+            this->group_details->Size = System::Drawing::Size(686, 182);
             this->group_details->TabIndex = 2;
             this->group_details->TabStop = false;
             this->group_details->Text = L"Details";
@@ -1833,7 +1876,7 @@ private: System::ComponentModel::IContainer^ components;
             this->browser_details->MinimumSize = System::Drawing::Size(20, 20);
             this->browser_details->Name = L"browser_details";
             this->browser_details->ScriptErrorsSuppressed = true;
-            this->browser_details->Size = System::Drawing::Size(680, 164);
+            this->browser_details->Size = System::Drawing::Size(680, 163);
             this->browser_details->TabIndex = 0;
             this->browser_details->Url = (gcnew System::Uri(L"", System::UriKind::Relative));
             this->browser_details->WebBrowserShortcutsEnabled = false;
@@ -1847,92 +1890,97 @@ private: System::ComponentModel::IContainer^ components;
                     this->type, this->description
             });
             this->list_properties->FullRowSelect = true;
-            listViewGroup1->Header = L"Game options";
-            listViewGroup1->Name = L"gameoptions";
-            listViewGroup2->Header = L"Teamplay options";
-            listViewGroup2->Name = L"teamplayoptions";
-            listViewGroup3->Header = L"Player options";
-            listViewGroup3->Name = L"playeroptions";
-            listViewGroup4->Header = L"Item options";
-            listViewGroup4->Name = L"itemoptions";
-            listViewGroup5->Header = L"Vehicle options";
-            listViewGroup5->Name = L"vehicleoptions";
-            listViewGroup6->Header = L"Indicator options";
-            listViewGroup6->Name = L"indicatoroptions";
+            listViewGroup13->Header = L"Game options";
+            listViewGroup13->Name = L"gameoptions";
+            listViewGroup14->Header = L"Teamplay options";
+            listViewGroup14->Name = L"teamplayoptions";
+            listViewGroup15->Header = L"Player options";
+            listViewGroup15->Name = L"playeroptions";
+            listViewGroup16->Header = L"Item options";
+            listViewGroup16->Name = L"itemoptions";
+            listViewGroup17->Header = L"Vehicle options";
+            listViewGroup17->Name = L"vehicleoptions";
+            listViewGroup18->Header = L"Indicator options";
+            listViewGroup18->Name = L"indicatoroptions";
             this->list_properties->Groups->AddRange(gcnew cli::array< System::Windows::Forms::ListViewGroup^  >(6) {
-                listViewGroup1, listViewGroup2,
-                    listViewGroup3, listViewGroup4, listViewGroup5, listViewGroup6
+                listViewGroup13,
+                    listViewGroup14, listViewGroup15, listViewGroup16, listViewGroup17, listViewGroup18
             });
             this->list_properties->HeaderStyle = System::Windows::Forms::ColumnHeaderStyle::Nonclickable;
             this->list_properties->HideSelection = false;
-            listViewItem1->Group = listViewGroup1;
-            listViewItem1->UseItemStyleForSubItems = false;
-            listViewItem2->Group = listViewGroup1;
-            listViewItem2->StateImageIndex = 0;
-            listViewItem3->Group = listViewGroup1;
-            listViewItem3->StateImageIndex = 0;
-            listViewItem4->Group = listViewGroup1;
-            listViewItem4->StateImageIndex = 0;
-            listViewItem5->Group = listViewGroup1;
-            listViewItem5->StateImageIndex = 0;
-            listViewItem6->Group = listViewGroup1;
-            listViewItem6->StateImageIndex = 0;
-            listViewItem7->Group = listViewGroup1;
-            listViewItem7->StateImageIndex = 0;
-            listViewItem8->Group = listViewGroup1;
-            listViewItem8->StateImageIndex = 0;
-            listViewItem9->Group = listViewGroup1;
-            listViewItem9->StateImageIndex = 0;
-            listViewItem10->Group = listViewGroup2;
-            listViewItem10->StateImageIndex = 0;
-            listViewItem11->Group = listViewGroup2;
-            listViewItem11->StateImageIndex = 0;
-            listViewItem12->Group = listViewGroup2;
-            listViewItem12->StateImageIndex = 0;
-            listViewItem13->Group = listViewGroup2;
-            listViewItem13->StateImageIndex = 0;
-            listViewItem14->Group = listViewGroup3;
-            listViewItem15->Group = listViewGroup3;
-            listViewItem16->Group = listViewGroup3;
-            listViewItem17->Group = listViewGroup3;
-            listViewItem18->Group = listViewGroup3;
-            listViewItem19->Group = listViewGroup3;
-            listViewItem20->Group = listViewGroup3;
-            listViewItem21->Group = listViewGroup3;
-            listViewItem22->Group = listViewGroup4;
-            listViewItem23->Group = listViewGroup4;
-            listViewItem24->Group = listViewGroup4;
-            listViewItem25->Group = listViewGroup5;
-            listViewItem26->Group = listViewGroup5;
-            listViewItem27->Group = listViewGroup5;
-            listViewItem28->Group = listViewGroup5;
-            listViewItem29->Group = listViewGroup5;
-            listViewItem30->Group = listViewGroup5;
-            listViewItem31->Group = listViewGroup5;
-            listViewItem32->Group = listViewGroup5;
-            listViewItem33->Group = listViewGroup5;
-            listViewItem34->Group = listViewGroup5;
-            listViewItem35->Group = listViewGroup5;
-            listViewItem36->Group = listViewGroup5;
-            listViewItem37->Group = listViewGroup5;
-            listViewItem38->Group = listViewGroup5;
-            listViewItem39->Group = listViewGroup5;
-            listViewItem40->Group = listViewGroup6;
-            listViewItem41->Group = listViewGroup6;
-            listViewItem42->Group = listViewGroup6;
-            listViewItem43->Group = listViewGroup6;
-            this->list_properties->Items->AddRange(gcnew cli::array< System::Windows::Forms::ListViewItem^  >(43) {
-                listViewItem1, listViewItem2,
-                    listViewItem3, listViewItem4, listViewItem5, listViewItem6, listViewItem7, listViewItem8, listViewItem9, listViewItem10, listViewItem11,
-                    listViewItem12, listViewItem13, listViewItem14, listViewItem15, listViewItem16, listViewItem17, listViewItem18, listViewItem19,
-                    listViewItem20, listViewItem21, listViewItem22, listViewItem23, listViewItem24, listViewItem25, listViewItem26, listViewItem27,
-                    listViewItem28, listViewItem29, listViewItem30, listViewItem31, listViewItem32, listViewItem33, listViewItem34, listViewItem35,
-                    listViewItem36, listViewItem37, listViewItem38, listViewItem39, listViewItem40, listViewItem41, listViewItem42, listViewItem43
+            listViewItem95->Group = listViewGroup13;
+            listViewItem95->UseItemStyleForSubItems = false;
+            listViewItem96->Group = listViewGroup13;
+            listViewItem96->StateImageIndex = 0;
+            listViewItem97->Group = listViewGroup13;
+            listViewItem97->StateImageIndex = 0;
+            listViewItem98->Group = listViewGroup13;
+            listViewItem98->StateImageIndex = 0;
+            listViewItem99->Group = listViewGroup13;
+            listViewItem99->StateImageIndex = 0;
+            listViewItem100->Group = listViewGroup13;
+            listViewItem100->StateImageIndex = 0;
+            listViewItem101->Group = listViewGroup13;
+            listViewItem101->StateImageIndex = 0;
+            listViewItem102->Group = listViewGroup13;
+            listViewItem102->StateImageIndex = 0;
+            listViewItem103->Group = listViewGroup13;
+            listViewItem103->StateImageIndex = 0;
+            listViewItem104->Group = listViewGroup14;
+            listViewItem104->StateImageIndex = 0;
+            listViewItem105->Group = listViewGroup14;
+            listViewItem105->StateImageIndex = 0;
+            listViewItem106->Group = listViewGroup14;
+            listViewItem106->StateImageIndex = 0;
+            listViewItem107->Group = listViewGroup14;
+            listViewItem107->StateImageIndex = 0;
+            listViewItem108->Group = listViewGroup15;
+            listViewItem109->Group = listViewGroup15;
+            listViewItem110->Group = listViewGroup15;
+            listViewItem111->Group = listViewGroup15;
+            listViewItem112->Group = listViewGroup15;
+            listViewItem113->Group = listViewGroup15;
+            listViewItem114->Group = listViewGroup15;
+            listViewItem115->Group = listViewGroup15;
+            listViewItem116->Group = listViewGroup16;
+            listViewItem117->Group = listViewGroup16;
+            listViewItem118->Group = listViewGroup16;
+            listViewItem119->Group = listViewGroup17;
+            listViewItem120->Group = listViewGroup17;
+            listViewItem121->Group = listViewGroup17;
+            listViewItem122->Group = listViewGroup17;
+            listViewItem123->Group = listViewGroup17;
+            listViewItem124->Group = listViewGroup17;
+            listViewItem125->Group = listViewGroup17;
+            listViewItem126->Group = listViewGroup17;
+            listViewItem127->Group = listViewGroup17;
+            listViewItem128->Group = listViewGroup17;
+            listViewItem129->Group = listViewGroup17;
+            listViewItem130->Group = listViewGroup17;
+            listViewItem131->Group = listViewGroup17;
+            listViewItem132->Group = listViewGroup17;
+            listViewItem133->Group = listViewGroup17;
+            listViewItem134->Group = listViewGroup18;
+            listViewItem135->Group = listViewGroup18;
+            listViewItem136->Group = listViewGroup18;
+            listViewItem137->Group = listViewGroup18;
+            listViewItem138->Group = listViewGroup13;
+            listViewItem139->Group = listViewGroup13;
+            listViewItem140->Group = listViewGroup13;
+            listViewItem141->Group = listViewGroup13;
+            this->list_properties->Items->AddRange(gcnew cli::array< System::Windows::Forms::ListViewItem^  >(47) {
+                listViewItem95, listViewItem96,
+                    listViewItem97, listViewItem98, listViewItem99, listViewItem100, listViewItem101, listViewItem102, listViewItem103, listViewItem104,
+                    listViewItem105, listViewItem106, listViewItem107, listViewItem108, listViewItem109, listViewItem110, listViewItem111, listViewItem112,
+                    listViewItem113, listViewItem114, listViewItem115, listViewItem116, listViewItem117, listViewItem118, listViewItem119, listViewItem120,
+                    listViewItem121, listViewItem122, listViewItem123, listViewItem124, listViewItem125, listViewItem126, listViewItem127, listViewItem128,
+                    listViewItem129, listViewItem130, listViewItem131, listViewItem132, listViewItem133, listViewItem134, listViewItem135, listViewItem136,
+                    listViewItem137, listViewItem138, listViewItem139, listViewItem140, listViewItem141
             });
             this->list_properties->Location = System::Drawing::Point(12, 84);
             this->list_properties->MultiSelect = false;
             this->list_properties->Name = L"list_properties";
-            this->list_properties->Size = System::Drawing::Size(686, 330);
+            this->list_properties->Size = System::Drawing::Size(686, 382);
             this->list_properties->TabIndex = 0;
             this->list_properties->UseCompatibleStateImageBehavior = false;
             this->list_properties->View = System::Windows::Forms::View::Details;
@@ -1943,22 +1991,22 @@ private: System::ComponentModel::IContainer^ components;
             // prop
             // 
             this->prop->Text = L"Property";
-            this->prop->Width = 170;
+            this->prop->Width = 140;
             // 
             // propertyvalue
             // 
             this->propertyvalue->Text = L"Value";
-            this->propertyvalue->Width = 130;
+            this->propertyvalue->Width = 110;
             // 
             // type
             // 
             this->type->Text = L"Data type";
-            this->type->Width = 130;
+            this->type->Width = 100;
             // 
             // description
             // 
             this->description->Text = L"Description";
-            this->description->Width = 238;
+            this->description->Width = 246;
             // 
             // Settings
             // 
@@ -1968,7 +2016,7 @@ private: System::ComponentModel::IContainer^ components;
             this->Settings->Controls->Add(this->label_info);
             this->Settings->Location = System::Drawing::Point(4, 28);
             this->Settings->Name = L"Settings";
-            this->Settings->Size = System::Drawing::Size(712, 619);
+            this->Settings->Size = System::Drawing::Size(712, 671);
             this->Settings->TabIndex = 2;
             this->Settings->Text = L"Settings";
             this->Settings->ToolTipText = L"View information and settings";
@@ -1979,16 +2027,16 @@ private: System::ComponentModel::IContainer^ components;
             this->group_update->Controls->Add(this->label_project);
             this->group_update->Location = System::Drawing::Point(286, 513);
             this->group_update->Name = L"group_update";
-            this->group_update->Size = System::Drawing::Size(411, 102);
+            this->group_update->Size = System::Drawing::Size(411, 146);
             this->group_update->TabIndex = 28;
             this->group_update->TabStop = false;
             this->group_update->Text = L"Updates";
             // 
             // label_update
             // 
-            this->label_update->ImageAlign = System::Drawing::ContentAlignment::MiddleRight;
             this->label_update->Cursor = System::Windows::Forms::Cursors::Hand;
-            this->label_update->Location = System::Drawing::Point(272, 55);
+            this->label_update->ImageAlign = System::Drawing::ContentAlignment::MiddleRight;
+            this->label_update->Location = System::Drawing::Point(142, 100);
             this->label_update->Name = L"label_update";
             this->label_update->Size = System::Drawing::Size(131, 24);
             this->label_update->TabIndex = 28;
@@ -2001,9 +2049,9 @@ private: System::ComponentModel::IContainer^ components;
             this->label_project->Cursor = System::Windows::Forms::Cursors::Hand;
             this->label_project->Image = (cli::safe_cast<System::Drawing::Image^>(resources->GetObject(L"label_project.Image")));
             this->label_project->ImageAlign = System::Drawing::ContentAlignment::MiddleLeft;
-            this->label_project->Location = System::Drawing::Point(1, 12);
+            this->label_project->Location = System::Drawing::Point(0, 14);
             this->label_project->Name = L"label_project";
-            this->label_project->Size = System::Drawing::Size(409, 85);
+            this->label_project->Size = System::Drawing::Size(409, 128);
             this->label_project->TabIndex = 30;
             this->label_project->Click += gcnew System::EventHandler(this, &MainForm::label_update_click);
             // 
@@ -2017,7 +2065,7 @@ private: System::ComponentModel::IContainer^ components;
             this->group_settings->Controls->Add(this->combo_theme);
             this->group_settings->Location = System::Drawing::Point(12, 513);
             this->group_settings->Name = L"group_settings";
-            this->group_settings->Size = System::Drawing::Size(259, 102);
+            this->group_settings->Size = System::Drawing::Size(259, 146);
             this->group_settings->TabIndex = 26;
             this->group_settings->TabStop = false;
             this->group_settings->Text = L"Settings";
@@ -2060,9 +2108,9 @@ private: System::ComponentModel::IContainer^ components;
             this->check_zeroextrabytes->AutoSize = true;
             this->check_zeroextrabytes->Checked = true;
             this->check_zeroextrabytes->CheckState = System::Windows::Forms::CheckState::Checked;
-            this->check_zeroextrabytes->Location = System::Drawing::Point(12, 79);
+            this->check_zeroextrabytes->Location = System::Drawing::Point(12, 83);
             this->check_zeroextrabytes->Name = L"check_zeroextrabytes";
-            this->check_zeroextrabytes->Size = System::Drawing::Size(131, 17);
+            this->check_zeroextrabytes->Size = System::Drawing::Size(118, 17);
             this->check_zeroextrabytes->TabIndex = 31;
             this->check_zeroextrabytes->Text = L"Zero extra file bytes";
             this->check_zeroextrabytes->UseVisualStyleBackColor = true;
@@ -2220,7 +2268,7 @@ private: System::ComponentModel::IContainer^ components;
             this->AutoScaleDimensions = System::Drawing::SizeF(6, 13);
             this->AutoScaleMode = System::Windows::Forms::AutoScaleMode::Font;
             this->BackgroundImageLayout = System::Windows::Forms::ImageLayout::Center;
-            this->ClientSize = System::Drawing::Size(742, 707);
+            this->ClientSize = System::Drawing::Size(742, 759);
             this->Controls->Add(this->label_saveas_no);
             this->Controls->Add(this->label_save_no);
             this->Controls->Add(this->picbox_notify);
@@ -2271,7 +2319,6 @@ private: System::ComponentModel::IContainer^ components;
             this->Advanced->ResumeLayout(false);
             this->group_details->ResumeLayout(false);
             this->Settings->ResumeLayout(false);
-            this->Settings->PerformLayout();
             this->group_update->ResumeLayout(false);
             this->group_settings->ResumeLayout(false);
             this->group_settings->PerformLayout();
@@ -2319,6 +2366,20 @@ private: System::Void list_properties_keydown(System::Object^ sender, System::Wi
 private: System::Void combo_scorelimit_changed(System::Object^ sender, System::EventArgs^ e);
 private: System::Void combo_timelimit_changed(System::Object^ sender, System::EventArgs^ e);
 private: System::Void combo_gtmod5_changed(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_gtmod1_changed(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_traitwithball_changed(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_traitwithoutball_changed(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_oddballtype_changed(System::Object^ sender, System::EventArgs^ e);
+private: System::Void combo_ballcount_changed(System::Object^ sender, System::EventArgs^ e);
+private: System::Void CreateGameOptionControls();
+private: System::Void LayoutGameOptions();
+private: System::Windows::Forms::ListViewItem^ PropertyRow(int index);
+private: int PropertyIndex(System::Windows::Forms::ListViewItem^ row);
+private: System::Void SortPropertyRows();
+private: System::Void UpdateOffsetColumn();
+private: System::Void CreateGameControls();
+private: System::Void SetGametypeGame(int iGame);
+private: System::Void combo_gametypegame_changed(System::Object^ sender, System::EventArgs^ e);
 private: System::Void check_autoteambalance_changed(System::Object^ sender, System::EventArgs^ e);
 private: System::Void combo_friendlyfire_changed(System::Object^ sender, System::EventArgs^ e);
 private: System::Void combo_friendlyfirepenalty_changed(System::Object^ sender, System::EventArgs^ e);

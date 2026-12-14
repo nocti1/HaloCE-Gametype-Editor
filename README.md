@@ -19,8 +19,18 @@ HaloCE Gametype Editor allows values to be set for all known properties, includi
 - Automatic update checking
 - 7 different themes
 
+### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/BugFixes.svg" hspace="8px" alt="Bug Fixes">
+Bugs and quirks in Halo Custom Edition's own gametype menus that this editor works around:
+- **Capture The Flag: Score Limit:** the in-game Force Flag Reset option does not save its own setting; it overwrites the Captures To Win instead (1 when set to No, 3 when set to Yes), so a Capture The Flag gametype made in-game ends after 1 or 3 captures no matter what you pick
+- **Capture The Flag: Time Limit:** the in-game Time limit option for Capture The Flag does not save what you choose (e.g. choosing None saves 20 minutes, choosing 15 minutes saves 30 minutes)
+- **Capture The Flag: Force Flag Reset:** the option is unfinished in-game and shows a `[TODO]` label, it was indended to control whether teams swap offense and defense when the Single Flag timer runs out (immediately/after a period of the flag being idle), but it does nothing
+- **Capture The Flag: Gametype saved with no Time Limit:** when a CTF gametype that actually has no time limit is opened in the game's own editor, Captures to win shows `<missing string>`
+- **Settings shared between game modes:** each game mode reuses the same few fields for different things (e.g. the Single Flag timer in CTF is Speed With Ball in Oddball, and Team scoring in Race), so changing a gametype's mode can leave a value behind that the new mode has no option for - In the Normal tab, these are marked with `(custom)` so they can be spotted and corrected
+- **Invalid checksums:** a gametype changed by hand (or by a primitive tool) keeps its old checksum (CRC); the editor writes a correct one on every save
+- **Gametypes from the other game:** a gametype saved by Halo: Combat Evolved keeps its game mode settings in a different place to Halo Custom Edition (and the reverse), the editor reads either and saves a clean copy for the game you choose
+
 ### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/StructDifferences.svg" hspace="8px" alt="Struct Differences">
-- The two games use the same settings but store them differently in places in blam.lst, so gametypes made for one are not compatible in the other
+- Halo Custom Edition & Halo: Combat Evolved use the same settings but store them differently in blam.lst, so gametypes made for one are not compatible in the other
 - The editor detects which game a gametype is for when you open it, and is shown in the Game dropdown at the top of the Advanced tab
 - Change the Game dropdown to convert the gametype to the other game, or click Save As then choose the other game from the list in the file save dialog
 - Halo Custom Edition may have been intended to support more gametype customisation at some stage (e.g. Force Flag Reset for Single Flag CTF games, which has a `[TODO]` label in-game and functionality is left unfinished)
@@ -46,16 +56,6 @@ flowchart TB
     end
     CE ~~~ PC
 ```
-
-### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/BugFixes.svg" hspace="8px" alt="Bug Fixes">
-Bugs and quirks in Halo Custom Edition's own gametype menus that this editor works around:
-- **Capture The Flag: Score Limit:** the in-game Force Flag Reset option does not save its own setting; it overwrites the Captures To Win instead (1 when set to No, 3 when set to Yes), so a Capture The Flag gametype made in-game ends after 1 or 3 captures no matter what you pick
-- **Capture The Flag: Time Limit:** the in-game Time limit option for Capture The Flag does not save what you choose (e.g. choosing None saves 20 minutes, choosing 15 minutes saves 30 minutes)
-- **Capture The Flag: Force Flag Reset:** the option is unfinished in-game and shows a `[TODO]` label, it was indended to control whether teams swap offense and defense when the Single Flag timer runs out (immediately/after a period of the flag being idle), but it does nothing
-- **Capture The Flag: Gametype saved with no Time Limit:** when a CTF gametype that actually has no time limit is opened in the game's own editor, Captures to win shows `<missing string>`
-- **Settings shared between game modes:** each game mode reuses the same few fields for different things (e.g. the Single Flag timer in CTF is Speed With Ball in Oddball, and Team scoring in Race), so changing a gametype's mode can leave a value behind that the new mode has no option for - In the Normal tab, these are marked with `(custom)` so they can be spotted and corrected
-- **Invalid checksums:** a gametype changed by hand (or by a primitive tool) keeps its old checksum (CRC); the editor writes a correct one on every save
-- **Gametypes from the other game:** a gametype saved by Halo: Combat Evolved keeps its game mode settings in a different place to Halo Custom Edition (and the reverse), the editor reads either and saves a clean copy for the game you choose
 
 ### <img src="Assets/Icon.png" width="20px" height="20px"><img src="Assets/Requirements.svg" hspace="8px" alt="Requirements">
 - Windows 10 21H2 or later

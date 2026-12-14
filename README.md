@@ -26,6 +26,7 @@ HaloCE Gametype Editor allows values to be set for all known properties, includi
 - Halo Custom Edition may have been intended to support more gametype customisation at some stage (e.g. Force Flag Reset for Single Flag CTF games, which has a `[TODO]` label in-game and functionality is left unfinished)
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#0b1e3d", "primaryTextColor": "#ffffff", "primaryBorderColor": "#51a9ff", "lineColor": "#51a9ff", "secondaryColor": "#12305c", "tertiaryColor": "#081528", "clusterBkg": "#081528", "clusterBorder": "#51a9ff", "titleColor": "#51a9ff", "edgeLabelBackground": "#081528", "fontFamily": "Interstate, Segoe UI, Arial, sans-serif"}}}%%
 flowchart LR
     subgraph CE["Halo Custom Edition"]
         direction TB

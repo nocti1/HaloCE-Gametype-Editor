@@ -31,7 +31,7 @@ flowchart TB
     subgraph CE["Halo Custom Edition"]
         direction LR
         A1["0x00 – 0x7B<br>Shared settings"]
-        A2["0x7C – 0x9B<br>Unused<br>(Combat Evolved's area)"]
+        A2["0x7C – 0x9B<br>Unused"]
         A3["0x9C – 0xD7<br>Game mode settings<br>(unused from 0xB8)"]
         A4["0xD8<br>Checksum"]
         A1 --- A2 --- A3 --- A4
@@ -41,7 +41,7 @@ flowchart TB
         B1["0x00 – 0x7B<br>Shared settings"]
         B2["0x7C – 0x97<br>Game mode settings<br>(same layout, 0x20 earlier)"]
         B3["0x98<br>Checksum"]
-        B4["0x9C – 0xDB<br>Unused<br>(Custom Edition's area)"]
+        B4["0x9C – 0xDB<br>Unused"]
         B1 --- B2 --- B3 --- B4
     end
     CE ~~~ PC
